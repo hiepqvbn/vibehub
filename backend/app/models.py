@@ -1,0 +1,88 @@
+from datetime import datetime
+
+from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Index, String, Text, false, true
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.database import Base, UTCDateTime, utc_now
+
+
+class Timestamps:
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now, onupdate=utc_now)
+
+
+class User(Timestamps, Base):
+    __tablename__ = "users"
+    __table_args__ = (CheckConstraint("role IN ('admin', 'creator')", name="ck_users_role"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(40), unique=True)
+    display_name: Mapped[str] = mapped_column(String(80))
+    role: Mapped[str] = mapped_column(String(12))
+    password_hash: Mapped[str] = mapped_column(String(255), deferred=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+
+    token_digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class Category(Base):
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(60), unique=True)
+    description: Mapped[str] = mapped_column(String(100))
+    icon: Mapped[str] = mapped_column(String(16))
+    position: Mapped[int]
+
+
+class Application(Timestamps, Base):
+    __tablename__ = "applications"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft', 'pending_review', 'published', 'rejected', 'archived')",
+            name="ck_applications_status",
+        ),
+        CheckConstraint("NOT is_featured OR status = 'published'", name="ck_applications_featured"),
+        CheckConstraint(
+            "status != 'published' OR published_at IS NOT NULL", name="ck_applications_published_at",
+        ),
+        Index("ix_applications_catalog", "status", "published_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(90))
+    short_description: Mapped[str] = mapped_column(String(180))
+    description: Mapped[str] = mapped_column(Text, default="")
+    problem_statement: Mapped[str] = mapped_column(Text, default="")
+    creator_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
+    icon_url: Mapped[str | None] = mapped_column(String(2048))
+    version: Mapped[str] = mapped_column(String(40), default="")
+    license: Mapped[str] = mapped_column(String(80), default="")
+    privacy_information: Mapped[str] = mapped_column(Text, default="")
+    installation_guide: Mapped[str] = mapped_column(Text, default="")
+    tags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    features: Mapped[list[str]] = mapped_column(JSON, default=list)
+    screenshots: Mapped[list[dict]] = mapped_column(JSON, default=list)
+    links: Mapped[dict] = mapped_column(JSON, default=dict)
+    platforms: Mapped[list[str]] = mapped_column(JSON, default=list)
+    keywords: Mapped[list[str]] = mapped_column(JSON, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    review_note: Mapped[str] = mapped_column(Text, default="")
+    is_featured: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    revision: Mapped[int] = mapped_column(default=1)
+
+    category: Mapped[Category] = relationship(lazy="joined")
+    creator: Mapped[User] = relationship(lazy="joined")
+
+    __mapper_args__ = {"version_id_col": revision}
