@@ -1,6 +1,7 @@
 from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Index, String, Text, false, true
+from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base, UTCDateTime, utc_now
@@ -91,7 +92,16 @@ class Application(Timestamps, Base):
 
 class AppInstance(Timestamps, Base):
     __tablename__ = "app_instances"
-    __table_args__ = (CheckConstraint("runtime_type = 'external'", name="ck_app_instances_runtime"),)
+    __table_args__ = (
+        CheckConstraint(
+            "(runtime_type = 'external' AND launch_url IS NOT NULL AND runtime_id IS NULL "
+            "AND package_id IS NULL AND install_key IS NULL AND removed_at IS NULL) OR "
+            "(runtime_type = 'managed_container' AND launch_url IS NULL AND runtime_id IS NOT NULL "
+            "AND package_id IS NOT NULL AND install_key IS NOT NULL)",
+            name="ck_app_instances_runtime",
+        ),
+        UniqueConstraint("owner_id", "install_key", name="uq_app_instances_owner_install"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -104,8 +114,12 @@ class AppInstance(Timestamps, Base):
     icon: Mapped[str] = mapped_column(String(16), default="initials")
     color: Mapped[str] = mapped_column(String(16), default="indigo")
     runtime_type: Mapped[str] = mapped_column(String(24), default="external", server_default="external")
-    launch_url: Mapped[str] = mapped_column(String(2048))
+    launch_url: Mapped[str | None] = mapped_column(String(2048))
     installed_version: Mapped[str | None] = mapped_column(String(40))
     location_label: Mapped[str | None] = mapped_column(String(80))
     is_pinned: Mapped[bool] = mapped_column(default=False, server_default=false())
     last_opened_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    runtime_id: Mapped[UUID | None] = mapped_column(unique=True)
+    package_id: Mapped[UUID | None]
+    install_key: Mapped[UUID | None]
+    removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

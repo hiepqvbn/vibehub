@@ -2,34 +2,37 @@
 
 ## v0.1 · Local catalog
 
-- Search, filters, published app pages, and device-local bookmarks.
-- Local staff logins, private drafts, creator submissions, and admin review.
-- Metadata and outbound access links for browser, download, and self-host use.
-- Initial drafts for Inventory, Babylog, and Asset Management.
+Search, filters, published app pages, and device-local bookmarks. Invited
+creators prepare listings and administrators review what appears in the
+catalog. Source code and releases stay with their creators.
 
-## v0.2 · My Apps and runtime foundation
+## v0.2 · External application launcher
 
-- Owner-scoped connections for independently running apps, with pinning and launch history.
-- Trusted user accounts and a private launcher alongside the public catalog.
-- A proposal for optional packaging and managed hosting compatibility.
+My Apps saves owner-scoped shortcuts for independently running applications,
+with pinning and launch history.
 
-## Next · Lower publishing friction
+## v0.3 · Inventory packaging compatibility experiment
 
-- GitHub OAuth, optional metadata import, and release version updates.
-- Creator profiles and application requests with voting.
-- Vietnamese localization and simple links to a Facebook community.
+Inventory 1.2.0 implements the draft manifest and runs as separate ARM64
+containers with independent storage on Docker Desktop.
 
-## v0.3 · Improve discovery and trust
+## v0.4a · Local approved container runtime
 
-- Reviews and feedback, privacy-friendly analytics, and better search.
-- Recommendations, creator verification, and remix attribution.
+The local operator approves exact images, starts fresh instances from My
+Apps, and manages lifecycle and storage through the local agent. Inventory's
+browser endpoint is loopback-only.
 
-## v0.4 · Evaluate managed hosting
+## v0.4b · Authenticated application gateway
 
-- Manually approved applications in isolated environments.
-- Resource limits, backup and restore, and private user workspaces.
+Authorize access to the full app origin, including API, media, and downloads.
+Keep app backends behind the gateway.
 
-## Later
+## v0.5 · Simplified package distribution and installation
 
-Payments, donations, creator revenue sharing, and AI-assisted customization
-or discovery.
+Define creator rights, package provenance, distribution, and reviewed upgrade
+and rollback workflows.
+
+## v0.6 · Multi-user hosting validation
+
+Evaluate tenant isolation, resource accounting, recovery, and support for
+independent users before expanding hosting.

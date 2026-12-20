@@ -28,7 +28,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             engine.dispose()
 
     app = FastAPI(
-        title="VibeHub", version="0.2.0", lifespan=lifespan,
+        title="VibeHub", version="0.4.0a0", lifespan=lifespan,
         docs_url=None, redoc_url=None, openapi_url=f"{API_PREFIX}/openapi.json",
     )
     app.state.settings = settings

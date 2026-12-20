@@ -6,6 +6,9 @@ import type { InstanceCardData } from '../../api/contracts'
 import { EmptyState, ErrorState, Loading, Notice, PageIntro } from '../../components/Interface'
 import { usePageTitle, useResource } from '../../utils/resources'
 import { ConnectionIcon } from './ConnectionIcon'
+import { InstallPackages } from './InstallPackages'
+import { ManagedInstanceCard } from './ManagedInstanceCard'
+import { openApp } from './openApp'
 
 type SortOrder = 'opened' | 'name' | 'added'
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
@@ -46,25 +49,9 @@ function ConnectionCard({ app, refresh, refreshing }: {
   }
 
   function open() {
-    const tab = window.open('about:blank', '_blank')
-    if (tab) tab.opener = null
     setFallback('')
     void change(async () => {
-      try {
-        const launch = await api.openConnection(app.id)
-        if (!tab || tab.closed) {
-          setFallback(launch.url)
-          return
-        }
-        const link = tab.document.createElement('a')
-        link.href = launch.url
-        link.rel = 'noreferrer'
-        tab.document.body.append(link)
-        link.click()
-      } catch (failure) {
-        tab?.close()
-        throw failure
-      }
+      setFallback(await openApp(app.id))
     })
   }
 
@@ -128,9 +115,13 @@ export function MyApps() {
   const apps = ordered(all.data ?? [], sort)
   const pinned = apps.filter(app => app.is_pinned)
   const others = apps.filter(app => !app.is_pinned)
+  function card(app: InstanceCardData) {
+    const Card = app.runtime_type === 'managed_container' ? ManagedInstanceCard : ConnectionCard
+    return <Card key={app.id} app={app} refresh={all.retry} refreshing={all.loading} />
+  }
   return (
     <div className="container page">
-      <PageIntro title="My Apps" description="Your personal shortcuts to the apps you use.">
+      <PageIntro title="My Apps" description="Your app shortcuts and local installations.">
         <Link className="button primary" to="/my-apps/new"><Plus size={18} aria-hidden="true" /> Add App</Link>
       </PageIntro>
       {all.loading && !all.data && <Loading label="Loading My Apps…" />}
@@ -147,14 +138,15 @@ export function MyApps() {
           </label>
           {pinned.length > 0 && <section className="connection-section" aria-labelledby="pinned-title">
             <h2 id="pinned-title"><Pin size={18} aria-hidden="true" /> Pinned</h2>
-            <div className="connection-grid">{pinned.map(app => <ConnectionCard key={app.id} app={app} refresh={all.retry} refreshing={all.loading} />)}</div>
+            <div className="connection-grid">{pinned.map(card)}</div>
           </section>}
           {others.length > 0 && <section className="connection-section" aria-labelledby="all-apps-title">
             <h2 id="all-apps-title">All Apps</h2>
-            <div className="connection-grid">{others.map(app => <ConnectionCard key={app.id} app={app} refresh={all.retry} refreshing={all.loading} />)}</div>
+            <div className="connection-grid">{others.map(card)}</div>
           </section>}
         </>
       ))}
+      <InstallPackages onInstalled={all.retry} />
     </div>
   )
 }

@@ -1,4 +1,8 @@
+import os
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
+from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
@@ -43,6 +47,27 @@ def engine_for(settings: Settings) -> Engine:
 
 def session_factory(engine: Engine):
     return sessionmaker(engine, expire_on_commit=False)
+
+
+def backup_sqlite(path: Path) -> Path:
+    directory = path.parent / "backups"
+    directory.mkdir(mode=0o700, exist_ok=True)
+    stamp = utc_now().strftime("%Y%m%dT%H%M%S%fZ")
+    target = directory / f"{path.stem}-before-{stamp}.sqlite3"
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.close(fd)
+    try:
+        with (
+            closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)) as source,
+            closing(sqlite3.connect(target)) as destination,
+        ):
+            source.backup(destination)
+            if destination.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise RuntimeError("SQLite backup failed its integrity check.")
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    return target
 
 
 def migrate(settings: Settings) -> None:

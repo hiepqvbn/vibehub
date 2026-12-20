@@ -3,12 +3,14 @@ import {
   Link2, Server, ShieldCheck,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../api/client'
 import type { AppDetailData, Screenshot } from '../../api/contracts'
 import { BackLink, EmptyState, ErrorState, Loading } from '../../components/Interface'
 import { methods, platforms } from '../../copy'
 import { dateLabel, usePageTitle, useResource } from '../../utils/resources'
+import { useAuth } from '../creator/AuthContext'
+import { InstallPackages } from '../my-apps/InstallPackages'
 import { AppGrid, AppIcon, SaveButton, methodIcons } from './AppCard'
 
 function ShareButton({ slug }: { slug: string }) {
@@ -55,6 +57,8 @@ function ScreenshotFrame({ screenshot }: { screenshot: Screenshot }) {
 export function ListingView({ app, preview = false }: { app: AppDetailData; preview?: boolean }) {
   const installation = useRef<HTMLDetailsElement>(null)
   const { hash } = useLocation()
+  const { account } = useAuth()
+  const navigate = useNavigate()
   const selfHost = app.methods.includes('self_host')
   useEffect(() => {
     if (hash === '#installation' && installation.current) {
@@ -100,6 +104,8 @@ export function ListingView({ app, preview = false }: { app: AppDetailData; prev
           </>}
         </div>
       </section>
+
+      {!preview && account && <InstallPackages catalogSlug={app.slug} onInstalled={() => navigate('/my-apps')} />}
 
       <div className="detail-grid">
         <div className="detail-content">

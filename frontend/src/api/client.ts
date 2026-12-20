@@ -1,7 +1,7 @@
 import type {
   Account, AccountInput, AppDetailData, AppInput, AppPage, Catalog, Category,
-  CategoryInput, InstanceCardData, InstanceDetail, InstanceInput, InvitedRole, ManagedApp,
-  ManagedCardData, SessionAccount, Transition,
+  CategoryInput, InstallInput, InstallOptions, InstanceCardData, InstanceDetail, InstanceInput,
+  InvitedRole, LifecycleAction, ManagedApp, ManagedCardData, RuntimeUsage, SessionAccount, Transition,
 } from './contracts'
 
 const API = '/api/v1'
@@ -62,6 +62,11 @@ export const api = {
     method: 'PATCH', body: { start_in_my_apps },
   }),
   myApps: (signal?: AbortSignal) => request<InstanceCardData[]>('/me/apps', { signal }),
+  installOptions: (signal?: AbortSignal) => request<InstallOptions>('/me/apps/packages', { signal }),
+  install: (body: InstallInput) => request<InstanceDetail>('/me/apps/install', { method: 'POST', body }),
+  lifecycle: (id: number, action: LifecycleAction) =>
+    request<InstanceDetail>(`/me/apps/${id}/runtime/${action}`, { method: 'POST' }),
+  runtimeUsage: (id: number) => request<RuntimeUsage>(`/me/apps/${id}/usage`),
   myApp: (id: string, signal?: AbortSignal) => request<InstanceDetail>(`/me/apps/${encodeURIComponent(id)}`, { signal }),
   connectApp: (body: InstanceInput) => request<InstanceDetail>('/me/apps', { method: 'POST', body }),
   updateConnection: (id: number, body: InstanceInput) => request<InstanceDetail>(`/me/apps/${id}`, { method: 'PUT', body }),

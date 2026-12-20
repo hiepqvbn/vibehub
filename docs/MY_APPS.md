@@ -1,9 +1,9 @@
 # My Apps
 
-The catalog describes software and its public distribution options. My Apps
-holds your private shortcuts to particular running apps. You can connect two
-installations of the same software or register an app with no catalog listing.
-Saved keeps public listings you want to find again.
+The catalog describes software and its distribution options. My Apps holds
+your private shortcuts and installations. You can connect or install two
+instances of the same software. Saved keeps public listings you want to
+find again.
 
 ## Connect a running app
 
@@ -43,6 +43,27 @@ Choose **Account** to open My Apps after sign-in. Administrators can create
 trusted user or creator accounts under **Account access**. Each account
 gets its own blank launcher.
 
+## Install an approved app
+
+On the Mac running VibeHub, sign in as the configured local operator at
+**127.0.0.1**. Open **My Apps**, choose **Install** on an approved package, and
+enter an optional instance name. VibeHub allocates fresh storage and waits for
+the app's readiness check. A linked published catalog page also shows the
+install action for compatible packages.
+
+- **Open** becomes available when the app reports ready.
+- **Stop**, **Start**, and **Restart** control the app and its local connection.
+- **Instance details → Refresh status** checks Docker and the app's current
+  readiness. Check here after Docker Desktop or the agent restarts.
+- **Instance details → Advanced** measures CPU, memory, and uptime on demand.
+  **Recreate container** replaces the running copy with one using the same
+  approved image and storage.
+- **Remove instance** stops the app, removes its containers and networks,
+  and retains its storage. A new installation starts with fresh storage.
+
+See the [local runtime guide](LOCAL_RUNTIME.md) for setup, retained storage,
+and unavailable package messages.
+
 ## Privacy boundary
 
 VibeHub enforces instance ownership in its API, including when the signed-in
@@ -50,7 +71,12 @@ account is an admin. External apps still need their own authentication or
 trusted private network access. A launch uses browser navigation without a
 VibeHub referrer or injected credentials. External app data stays with the app.
 
-VibeHub stores instance metadata and URLs in its local database. The OS user
-or infrastructure operator who has direct access to that database or its
-backups can read them. Keep secrets out of URL parameters, paths, and metadata.
-Future managed hosting would need a separate storage and isolation design.
+VibeHub stores instance metadata and external launch URLs in its local
+database. The OS user who can read that database or its backups can read
+those values. Keep secrets out of URL parameters, paths, and metadata.
+
+Managed Inventory opens at **localhost** on the same Mac and has no sign-in.
+Other users or processes on that Mac can potentially reach its HTTP endpoint.
+The VibeHub session authorizes management actions. Protected access to the
+app itself is planned for the authenticated gateway.
+[Runtime security](RUNTIME_SECURITY.md)

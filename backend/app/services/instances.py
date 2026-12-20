@@ -10,8 +10,9 @@ from app.instance_schemas import InstanceCard, InstanceDetail, InstanceInput, La
 from app.models import AppInstance, Application, User
 
 
-def owned(actor: User):
-    return select(AppInstance).where(AppInstance.owner_id == actor.id).options(joinedload(AppInstance.application))
+def owned(actor: User, *, include_removed: bool = False):
+    query = select(AppInstance).where(AppInstance.owner_id == actor.id).options(joinedload(AppInstance.application))
+    return query if include_removed else query.where(AppInstance.removed_at.is_(None))
 
 
 def require_instance(db: Session, actor: User, instance_id: int) -> AppInstance:
@@ -35,15 +36,23 @@ def detail(instance: AppInstance) -> InstanceDetail:
     })
 
 
-def list_mine(db: Session, actor: User) -> list[InstanceCard]:
-    return [
-        InstanceCard.model_validate(instance).model_copy(update=catalog_icon(instance))
-        for instance in db.scalars(owned(actor).order_by(AppInstance.created_at.desc(), AppInstance.id.desc()))
-    ]
+def card(instance: AppInstance) -> InstanceCard:
+    return InstanceCard.model_validate(instance).model_copy(update=catalog_icon(instance))
+
+
+def list_mine(db: Session, actor: User) -> list[AppInstance]:
+    return list(db.scalars(owned(actor).order_by(AppInstance.created_at.desc(), AppInstance.id.desc())))
+
+
+def require_external(instance: AppInstance) -> None:
+    if instance.runtime_type != "external":
+        raise Problem(409, "Use the controls in My Apps to manage this installation.")
 
 
 def save(db: Session, actor: User, payload: InstanceInput, instance: AppInstance | None = None) -> InstanceDetail:
-    if instance is None:
+    if instance is not None:
+        require_external(instance)
+    else:
         instance = AppInstance(owner_id=actor.id)
         db.add(instance)
     current_slug = instance.application.slug if instance.application is not None else None
@@ -62,21 +71,28 @@ def save(db: Session, actor: User, payload: InstanceInput, instance: AppInstance
 
 
 def pin(db: Session, instance: AppInstance, is_pinned: bool) -> InstanceCard:
+    require_external(instance)
     instance.is_pinned = is_pinned
     repo.commit(db)
-    return InstanceCard.model_validate(instance).model_copy(update=catalog_icon(instance))
+    return card(instance)
 
 
 def remove(db: Session, instance: AppInstance) -> None:
+    require_external(instance)
     db.delete(instance)
     repo.commit(db)
 
 
-def resolve_launch(db: Session, instance: AppInstance, current_host: str) -> LaunchDestination:
-    destination_host = urlsplit(instance.launch_url).hostname or ""
+def resolve_launch(
+    db: Session, instance: AppInstance, current_host: str, *, destination: str | None = None,
+) -> LaunchDestination:
+    address = destination or instance.launch_url
+    if address is None:
+        raise Problem(409, "Start the app before opening it.")
+    destination_host = urlsplit(address).hostname or ""
     if destination_host.rstrip(".").lower() == current_host.rstrip(".").lower():
         raise Problem(422, "Use a different hostname or address for this app and VibeHub. "
                       "Browsers can share login cookies between ports on the same hostname.")
     instance.last_opened_at = utc_now()
     repo.commit(db)
-    return LaunchDestination(url=instance.launch_url)
+    return LaunchDestination(url=address)

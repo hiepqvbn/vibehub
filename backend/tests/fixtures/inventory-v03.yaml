@@ -1,0 +1,33 @@
+# Contract fixture from the Inventory 1.2.0 v0.3 integration.
+# https://github.com/hiepqvbn/inventory_man/blob/1641097/vibehub.yaml
+spec_version: "0.1"
+app:
+  id: local.hiepqvbn.inventory
+  name: Inventory
+  version: "1.2.0"
+package:
+  architectures: [arm64]
+  build:
+    context: .
+    dockerfile: Dockerfile
+http:
+  internal_port: 8787
+  health_path: /api/health
+storage:
+  - name: app-data
+    path: /data
+    config_key: INVENTORY_DATA_DIR
+configuration:
+  - key: INVENTORY_DATA_DIR
+  - key: INVENTORY_DB_PATH
+  - key: INVENTORY_HOST
+  - key: INVENTORY_PORT
+network:
+  ingress: instance_gateway
+  egress: deny
+authentication:
+  mode: standalone
+capabilities: [health, backup, upgrade]
+upgrade:
+  instructions: docs/CONTAINER_DEPLOYMENT.md
+  database_migration: on_start

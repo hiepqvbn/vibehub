@@ -3,6 +3,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from secrets import token_urlsafe
 from tempfile import TemporaryDirectory
@@ -41,9 +42,11 @@ def wait_until_ready(server: subprocess.Popen, url: str) -> None:
 def run(directory: str) -> int:
     frontend, backend = available_ports()
     db_url = f"sqlite+pysqlite:///{Path(directory) / 'browser.sqlite3'}"
+    image = os.environ.get("VIBEHUB_TEST_IMAGE")
     settings = Settings(
         _env_file=None, profile="local", data_dir=Path(directory), database_url=db_url,
         frontend_port=frontend, backend_port=backend, lan_ip=None,
+        runtime_operator="browser-admin" if image else "",
     )
     migrate(settings)
     engine = engine_for(settings)
@@ -67,21 +70,30 @@ def run(directory: str) -> int:
         "VIBEHUB_DATABASE_URL": db_url,
         "VIBEHUB_FRONTEND_PORT": str(frontend),
         "VIBEHUB_BACKEND_PORT": str(backend),
+        "VIBEHUB_RUNTIME_OPERATOR": settings.runtime_operator,
         "VIBEHUB_VITE_CACHE_DIR": str(Path(directory) / "vite-cache"),
     }
-    with subprocess.Popen([sys.executable, "scripts/dev.py"], cwd=ROOT, env=env) as server:
-        try:
-            wait_until_ready(server, url)
-            return subprocess.call(
-                ["npm", "run", "test:browser"], cwd=ROOT / "frontend",
-                env={**env, "VIBEHUB_TEST_URL": url, "VIBEHUB_TEST_PASSWORD": password},
-            )
-        finally:
-            if server.poll() is None:
-                server.terminate()
-                server.wait(timeout=15)
+    with ExitStack() as stack:
+        if image:
+            sys.path.insert(0, str(ROOT / "backend" / "tests"))
+            from runtime_test_support import InventoryRuntime
+
+            runtime = InventoryRuntime(settings, image, range(19840, 19880))
+            stack.callback(runtime.clean)
+            stack.enter_context(runtime.running())
+        with subprocess.Popen([sys.executable, "scripts/dev.py"], cwd=ROOT, env=env) as server:
+            try:
+                wait_until_ready(server, url)
+                return subprocess.call(
+                    ["npm", "run", "test:browser"], cwd=ROOT / "frontend",
+                    env={**env, "VIBEHUB_TEST_URL": url, "VIBEHUB_TEST_PASSWORD": password},
+                )
+            finally:
+                if server.poll() is None:
+                    server.terminate()
+                    server.wait(timeout=15)
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory(prefix="vibehub-browser-") as directory:
+    with TemporaryDirectory(prefix="vibehub-browser-", dir="/tmp") as directory:
         raise SystemExit(run(directory))

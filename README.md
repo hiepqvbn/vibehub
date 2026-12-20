@@ -6,7 +6,8 @@ decides what appears in the catalog. App source code and release files stay
 with their creators on GitHub.
 
 **My Apps** is the private launcher for applications you already use. It
-supports existing apps on your Mac, Wi-Fi network, tailnet, or the web.
+supports existing apps on your Mac, Wi-Fi network, tailnet, or the web. The
+local operator can also install approved container packages on the Mac.
 
 ## Run locally on macOS
 
@@ -44,6 +45,19 @@ Use **Account** to open My Apps automatically after future sign-ins. An admin
 can invite a regular user under **Account access**. Existing creator and admin
 accounts can already use My Apps. Public bookmarks stay under **Saved**.
 [Connections and privacy](docs/MY_APPS.md)
+
+## Install Inventory on this Mac
+
+Managed apps use Docker Desktop and a separate local runtime agent. Start
+Docker Desktop, then follow the [first Inventory installation](docs/LOCAL_RUNTIME.md#install-your-first-inventory-instance)
+to approve the existing local image and enable your operator account. In
+**My Apps**, choose **Install** on Inventory and optionally enter a name.
+Each installation gets its own data. Use **Open**, **Stop**, **Start**, and
+**Restart** on its card.
+
+Inventory opens on this Mac's loopback interface and has no sign-in. Other
+users or processes on the Mac may be able to reach it. The catalog and
+external shortcuts work with the agent and Docker turned off.
 
 ## Test accounts
 
@@ -112,6 +126,9 @@ VIBEHUB_FRONTEND_PORT=5176 VIBEHUB_BACKEND_PORT=8801 make dev-demo
 | Command | Purpose |
 | --- | --- |
 | `make setup` | Install dependencies and migrate the database |
+| `make setup-runtime` | Install the optional Docker SDK in the existing virtual environment |
+| `make runtime-agent` | Start the agent on its private Unix socket |
+| `make runtime-status` | Check the agent and local Docker availability |
 | `make dev` | Start the catalog UI and API with local reload |
 | `make create-admin` | Create a local administrator interactively |
 | `make create-user` | Create a regular user interactively |
@@ -121,6 +138,7 @@ VIBEHUB_FRONTEND_PORT=5176 VIBEHUB_BACKEND_PORT=8801 make dev-demo
 | `make migrate` | Apply outstanding Alembic migrations |
 | `make test` | Run backend regression tests against temporary databases |
 | `make test-browser` | Run Playwright against a temporary catalog on open ports |
+| `make test-runtime` | Verify the real local Inventory image with fresh labeled Docker resources |
 | `make build` | Type-check and bundle the UI into `frontend/dist/` |
 
 Install Chromium for the browser suite from the project root with
@@ -134,8 +152,10 @@ directory. Shell environment variables override these settings. The frontend
 proxies `/api/v1` to FastAPI, so the UI and API share the browser origin. The
 backend exposes its contract at `/api/v1/openapi.json`.
 
-Back up your SQLite catalog before a schema change. SQLite's backup command
-produces a consistent copy while the application is running.
+An online SQLite schema upgrade creates and checks a consistent private
+backup in the database's sibling `backups/` directory when the database
+already has tables. For a separate manual backup, SQLite's backup command can
+make a copy while the application is running.
 
 ```sh
 sqlite3 data/vibehub.sqlite3 ".backup 'data/vibehub-backup.sqlite3'"
@@ -149,10 +169,12 @@ database path, and run `make migrate`. Run Alembic authoring commands from
 `alembic revision --autogenerate -m "describe change"` and review the generated
 migration before applying it.
 
-The v0.2 migration adds the private instance table and expands invited roles.
-It preserves existing accounts, sessions, and catalog listings. Take a separate
-backup of `data/demo.sqlite3` if you also maintain a populated demo database.
-To return to v0.1, stop VibeHub and restore a pre-upgrade backup using v0.1 code.
+The v0.4a migration extends the private instance table and preserves
+accounts, sessions, catalog listings, and external shortcuts. Saved bookmarks
+remain in the browser at the same origin. The demo profile upgrades its own
+database. To return to an earlier release, stop VibeHub and restore a
+pre-upgrade catalog backup with the earlier code. Inventory volumes are
+independent of that backup.
 
 ## Troubleshooting
 
@@ -166,4 +188,4 @@ To return to v0.1, stop VibeHub and restore a pre-upgrade backup using v0.1 code
   sign in and check bookmarks on the original address. Bookmarks are scoped to
   the browser origin.
 
-[Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Reuse assessment](docs/REUSE.md) · [Proposed App Specification](docs/VIBEHUB_APP_SPEC.md) · [Creator integration prompt](docs/CREATOR_INTEGRATION_PROMPT.md)
+[Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Reuse assessment](docs/REUSE.md) · [App Specification](docs/VIBEHUB_APP_SPEC.md) · [Creator integration prompt](docs/CREATOR_INTEGRATION_PROMPT.md)

@@ -15,8 +15,15 @@
   and releases in their creator repositories.
 - Scope every My Apps operation to the authenticated owner, including for
   admins. Keep private instance fields out of the catalog, account management,
-  and application logs. Open external apps through the browser. Keep URL
-  fetching, process execution, and lifecycle management out of the backend.
+  and application logs. Open apps through the browser on a separate hostname.
+  The web backend may send typed requests to the local agent over its private
+  Unix socket. Keep readiness probes, Docker access, process execution, and
+  lifecycle management inside the agent.
+- Enable managed hosting only for the configured local operator and a
+  loopback-only local catalog. Approve exact local image IDs in the terminal.
+  Keep app networks isolated, browser ingress bound to loopback, and instance
+  storage separate. Retain volumes during failure recovery, replacement, and
+  removal. Use fresh labeled test resources for Docker verification.
 - Back up populated SQLite databases before migrations and verify preservation
   of existing accounts, sessions, and listings across schema upgrades.
 - Only publish real listings with reviewed metadata and working links.

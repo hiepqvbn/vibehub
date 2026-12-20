@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     session_hours: int = Field(default=12, ge=1, le=72)
     password_min_length: int = Field(default=12, ge=1, le=128)
+    runtime_operator: str = Field(default="", pattern=r"^([a-z0-9][a-z0-9_.-]{2,39})?$")
+    runtime_port_start: int = Field(default=19000, ge=1024, le=65535)
+    runtime_port_end: int = Field(default=19999, ge=1024, le=65535)
+    runtime_docker_socket: Path = Path("/var/run/docker.sock")
 
     @field_validator("lan_ip", mode="before")
     @classmethod
@@ -41,6 +45,8 @@ class Settings(BaseSettings):
     def check_local_settings(self):
         if self.frontend_port == self.backend_port:
             raise ValueError("Frontend and backend ports must be different.")
+        if self.runtime_port_start > self.runtime_port_end:
+            raise ValueError("The runtime port range must run from the lower port to the higher port.")
         if self.profile == "demo" and self.database_url is not None:
             raise ValueError("The demo profile uses its own SQLite file. Unset VIBEHUB_DATABASE_URL.")
         path = self.sqlite_path
@@ -67,6 +73,10 @@ class Settings(BaseSettings):
         if url.get_backend_name() == "sqlite" and url.database not in (None, "", ":memory:"):
             return Path(url.database).resolve()
         return None
+
+    @property
+    def runtime_directory(self) -> Path:
+        return (ROOT / self.data_dir).resolve() / "runtime"
 
     @property
     def allowed_origins(self) -> set[str]:

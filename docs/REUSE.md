@@ -37,6 +37,14 @@ Open Font License 1.1 through Fontsource. The hero artwork is original generated
 art for this project. The runtime stack uses five direct npm packages and seven
 direct Python packages.
 
+The optional local runtime uses the [Docker SDK for Python](https://github.com/docker/docker-py/blob/main/LICENSE)
+under Apache-2.0 and [PyYAML](https://github.com/yaml/pyyaml/blob/main/LICENSE)
+under MIT. Their packages retain the upstream license files. VibeHub's
+relay and agent are original code. The Inventory contract fixture is
+attributed in the fixture and represents local compatibility testing.
+Review and approve the Inventory creator's local image separately from
+the catalog or any future distribution.
+
 ## Homepage artwork prompt
 
 The built-in image generation tool produced

@@ -28,6 +28,46 @@ export interface SessionAccount extends Account {
 
 export type InstanceIcon = 'initials' | 'catalog' | 'box' | 'heart' | 'wallet' | 'photos' | 'video' | 'tools'
 export type InstanceColor = 'indigo' | 'blue' | 'mint' | 'rose' | 'amber' | 'slate'
+export type RuntimeState =
+  'installing' | 'starting' | 'running' | 'stopped' | 'unhealthy' | 'error' | 'unavailable' | 'removing' | 'removed'
+export type LifecycleAction = 'start' | 'stop' | 'restart' | 'recreate'
+
+export interface InstanceRuntime {
+  state: RuntimeState
+  desired_state: 'running' | 'stopped' | 'removed'
+  health: boolean | null
+  state_changed_at: string | null
+  error: string | null
+}
+
+export interface ApprovedPackage {
+  id: string
+  app_id: string
+  name: string
+  version: string
+  catalog_slug: string | null
+  authentication: 'none' | 'standalone'
+  available: boolean
+  reason: string | null
+}
+
+export interface InstallOptions {
+  enabled: boolean
+  reason: string | null
+  packages: ApprovedPackage[]
+}
+
+export interface InstallInput {
+  package_id: string
+  install_key: string
+  display_name: string | null
+}
+
+export interface RuntimeUsage {
+  cpu_percent: number | null
+  memory_bytes: number | null
+  uptime_seconds: number | null
+}
 
 export interface InstanceInput {
   display_name: string
@@ -47,7 +87,9 @@ export interface InstanceCardData {
   location_label: string | null
   icon: InstanceIcon
   color: InstanceColor
-  runtime_type: 'external'
+  runtime_type: 'external' | 'managed_container'
+  installed_version: string | null
+  managed: InstanceRuntime | null
   is_pinned: boolean
   catalog_icon_url: string | null
   catalog_icon: IconKey | null
@@ -55,7 +97,9 @@ export interface InstanceCardData {
   created_at: string
 }
 
-export interface InstanceDetail extends InstanceCardData, InstanceInput {
+export interface InstanceDetail extends InstanceCardData {
+  launch_url: string | null
+  application_slug: string | null
   updated_at: string
 }
 

@@ -1,83 +1,86 @@
-# VibeHub App Specification proposal
+# VibeHub App Specification
 
-This optional proposal describes how standalone applications could declare
-compatibility with a future VibeHub runtime. VibeHub v0.2 supports listing and
-connecting apps. The manifest below is an illustrative contract for later
-packages.
+Manifest version **0.1** defines the local package contract for v0.4a.
+Applications serve a single HTTP origin at the root and keep persistent data
+inside the directories they declare. VibeHub validates manifests and approves
+locally available images through the terminal.
 
 | Level | Compatibility | Requirements |
 | --- | --- | --- |
-| 0 | Listed | Public catalog metadata and source or release links |
-| 1 | Connectable | An existing HTTP(S) app can be registered and opened |
-| 2 | Packageable | A reviewed container image or build recipe and a versioned manifest |
-| 3 | Managed | Tested installation, lifecycle, persistent storage, access control, and upgrades through a managed runtime |
+| 0 | Listed | Reviewed catalog metadata and distribution links |
+| 1 | Connectable | A running HTTP(S) origin that My Apps can open |
+| 2 | Packageable | A reviewed container artifact or recipe and versioned manifest |
+| 3 | Managed | Verified installation, readiness, lifecycle, and persistent storage in the stated runtime and access model |
 
-## Proposed `vibehub.yaml`
+Inventory v0.3 proved Level 2 on ARM64. VibeHub v0.4a tests its managed
+lifecycle through the loopback runtime. Authenticated access and automated
+upgrades are later milestones.
+
+## Fields
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `spec_version` | Yes | Quoted string `"0.1"` |
+| `app.id`, `app.name`, `app.version` | Yes | Reverse-DNS identifier with at least three lowercase segments, display name, and version such as `1.2.0` |
+| `app.description`, `app.license`, `app.repository` | No | Plain-text metadata and optional HTTP(S) repository URL |
+| `package.architectures` | Yes | Unique values from `arm64` and `amd64`. The engine, image, and declaration must agree |
+| `package.image` or `package.build` | One | Image hint or relative `context` and `dockerfile` paths for review |
+| `http.internal_port`, `http.health_path` | Yes | TCP port and literal origin-relative readiness path. The runtime expects HTTP 2xx |
+| `storage` | No | Up to eight unique mounts with `name`, an absolute data `path`, and optional `config_key` |
+| `configuration` | No | Unique environment `key` declarations. `required` and `secret` default to false |
+| `network.ingress`, `network.egress` | Yes | Local packages require `loopback` and `deny`. The schema also recognizes draft `instance_gateway` ingress and `allow` egress for review |
+| `authentication.mode` | Yes | `none` for apps without sign-in or `standalone` for app-managed sign-in |
+| `capabilities` | Yes | Include `health`. `backup` and `upgrade` describe application capabilities |
+| `resources`, `upgrade` | No | Resource estimates and relative upgrade documentation. The runtime uses fixed limits and treats these as review metadata |
+
+For example, a local package for a notebook might declare this contract.
 
 ```yaml
 spec_version: "0.1"
 app:
   id: org.example.notebook
-  name: Example Notebook
+  name: Notebook
   version: "1.0.0"
-  description: A simple standalone notes app
-  license: MIT
-  repository: https://example.org/source
 package:
   architectures: [arm64, amd64]
-  image: registry.example.org/notebook:1.0.0
-  # Alternatively, reference a reviewed build context and Dockerfile.
-  # build: {context: ".", dockerfile: "Dockerfile"}
+  image: notebook:1.0.0
 http:
   internal_port: 8080
   health_path: /health
 storage:
-  - name: app-data
-    path: /var/lib/notebook
+  - name: notes
+    path: /data
     config_key: NOTEBOOK_DATA_DIR
 configuration:
   - key: NOTEBOOK_DATA_DIR
     required: true
-    secret: false
-  - key: APP_SETUP_SECRET
-    required: true
-    secret: true
-resources:
-  memory_mib: 256
-  cpu_cores: 0.5
 network:
-  ingress: instance_gateway
+  ingress: loopback
   egress: deny
 authentication:
-  mode: standalone
-capabilities: [health, backup, upgrade]
-upgrade:
-  instructions: docs/upgrades.md
-  database_migration: on_start
-  backup_required: true
+  mode: none
+capabilities: [health]
 ```
 
-Evaluate manifest and application versions separately. A future runtime should
-reject unsupported manifest versions and validate IDs, capabilities, and
-permissions before any operation. Allow creators to choose their language
-and framework. An app should start and run independently using documented
-configuration and support only the architectures it has tested.
+The validator rejects unknown fields, duplicate keys, YAML aliases, malformed
+paths, and unsupported versions. Storage paths must be disjoint and avoid
+system directories. A mount's configuration key must be declared, non-secret,
+and set to that path by the reviewed image. Required variables must have usable
+non-secret image defaults for v0.4a. The image must declare a numeric non-root
+UID and GID and expose the specified TCP port.
 
-## Isolation and lifecycle
+## Inventory's reviewed profile
 
-Plan for one application's user per instance, with a dedicated database or
-data directory and isolated credentials. Store deployment artifacts
-separately from writable data. A version update should keep the same
-persistent volume, follow an explicit schema upgrade path, and support
-restore from a tested backup. Document the expected traffic, memory, CPU,
-and network access. Keep secrets as runtime references and keep their values
-out of the manifest.
+The draft Inventory manifest describes gateway ingress and uses
+`standalone` from the v0.3 integration. The explicit `inventory-v03` profile
+accepts the reviewed Inventory 1.2.0 ARM64 contract with TCP 8787,
+`/api/health`, `/data`, and UID/GID 10001. It declares that Inventory has
+no login and implements loopback ingress with an isolated app bridge. The
+same draft manifest can be validated on its own.
+[Package approval](PACKAGE_APPROVAL.md)
 
-Future `managed_container`, `remote_agent`, and `browser_local` runtimes
-may declare different capabilities. Provisioning, health, start, stop,
-update, rollback, and removal should live behind a scoped runtime boundary.
-Any host-side agent needs explicit package approval, constrained execution,
-and separate instance storage. A future platform authentication mode needs
-a trust design for gateways and applications that still support standalone
-operation. Isolation from other application users and privacy from an
-infrastructure operator are separate requirements.
+Repository URLs, license metadata, and resource measurements are optional
+for private local testing. Public distribution or commercial hosting
+requires explicit usage rights. Package metadata is descriptive. Runtime
+approval pins a separate local image ID, and the agent starts that exact
+image using its reviewed defaults.

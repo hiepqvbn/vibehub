@@ -3,9 +3,10 @@ from datetime import datetime
 from typing import Annotated, Literal
 from urllib.parse import unquote_plus
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, UUID4
 
 from app.schemas import Icon, Input, Slug, http_url
+from runtime_agent.protocol import PackageSummary, RuntimeView
 
 InstanceIcon = Literal["initials", "catalog", "box", "heart", "wallet", "photos", "video", "tools"]
 InstanceColor = Literal["indigo", "blue", "mint", "rose", "amber", "slate"]
@@ -43,6 +44,18 @@ class PinInput(Input):
     is_pinned: bool
 
 
+class InstallInput(Input):
+    package_id: UUID4
+    install_key: UUID4
+    display_name: str | None = Field(default=None, max_length=90)
+
+
+class InstallOptions(BaseModel):
+    enabled: bool = False
+    reason: str | None = None
+    packages: list[PackageSummary] = Field(default_factory=list)
+
+
 class InstanceCard(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -51,7 +64,9 @@ class InstanceCard(BaseModel):
     location_label: str | None
     icon: InstanceIcon
     color: InstanceColor
-    runtime_type: Literal["external"]
+    runtime_type: Literal["external", "managed_container"]
+    installed_version: str | None
+    managed: RuntimeView | None = None
     is_pinned: bool
     last_opened_at: datetime | None
     created_at: datetime
@@ -60,8 +75,7 @@ class InstanceCard(BaseModel):
 
 
 class InstanceDetail(InstanceCard):
-    launch_url: str
-    installed_version: str | None
+    launch_url: str | None
     application_slug: str | None = None
     updated_at: datetime
 

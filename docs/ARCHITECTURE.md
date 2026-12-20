@@ -9,6 +9,12 @@ flowchart LR
   Services --> DB["SQLAlchemy and SQLite"]
   Browser --> Source["Creator's app, GitHub, or setup guide"]
   Browser --> External["Owner's external app"]
+  Services -->|"Authenticated Unix socket"| Agent["Local runtime agent"]
+  Agent --> Docker["Local Docker Engine"]
+  Agent --> Registry["Private approvals and resource records"]
+  Browser -->|"localhost"| Relay["Per-instance loopback relay"]
+  Relay -->|Isolated bridge| Managed["Approved app container"]
+  Managed --> Volume["Dedicated named storage"]
 ```
 
 ## Responsibilities
@@ -33,7 +39,7 @@ conflict handling. SQLAlchemy models and Alembic migrations define persistence.
 | `login_sessions` | Token digests, owner, and expiration |
 | `categories` | Stable category slugs, display names, icons, and order |
 | `applications` | Stable app slugs, owner and category references, listing fields, publication and review state |
-| `app_instances` | Owner-scoped shortcuts with private launch addresses, optional catalog references, and pin and last-opened state |
+| `app_instances` | Owner-scoped external shortcuts and managed installations, with optional catalog references and launch history |
 
 Freeform tags, search phrases, feature lists, supported platforms, screenshots,
 and typed access links are short JSON values owned by a listing. Foreign keys
@@ -61,6 +67,13 @@ constraint. SQLite rebuilds the account table in a migration transaction.
 The transaction checks foreign keys before commit so existing creator and
 session references survive the rebuild.
 
+The v0.4a upgrade extends the same table with the package reference, runtime
+ID, owner-specific installation request key, and removal timestamp. Managed
+installations resolve their launch address from the agent's observed state.
+The catalog database holds neither the Docker API credentials nor the
+application's data. SQLite schema upgrades use a consistent backup before
+changing existing tables. Browser bookmarks keep their existing origin keys.
+
 ## API and sessions
 
 - Catalog reads use `GET /api/v1/catalog`, `/apps`, and `/apps/{slug}`.
@@ -87,6 +100,22 @@ destination was issued. Separate browser hostnames keep host-scoped VibeHub
 cookies away from the connected app, including when apps use separate ports.
 The app's own server and login remain responsible for the external session.
 
+### Local runtime
+
+The package, install, lifecycle, and usage routes under `/api/v1/me/apps`
+are private to My Apps. The service gates managed operations on the configured
+operator, request loopback, and ownership. It saves an installation reservation
+before dispatching to the agent. Retrying the same request key returns that
+reservation, including across API restarts.
+
+`backend/runtime_agent` runs separately. The backend imports the IPC contract
+and client. The agent verifies local image approval, provisions named volumes
+and isolated networks, and reconciles real container and readiness state.
+Private JSON files in the agent directory record approvals and resource
+ownership. Named volumes persist through container replacement and removal.
+The browser connects directly to the instance's loopback relay.
+[Runtime security](RUNTIME_SECURITY.md)
+
 ## Growth paths
 
 GitHub OAuth can add a provider identity and issue the same local session once
@@ -101,8 +130,7 @@ acceptance tests. Move search to a database index when measured catalog
 performance calls for it. Keep third-party managed hosting as a separate
 system with its own security model.
 
-Future runtime types could include `managed_container`, `remote_agent`, and
-`browser_local`. Put execution behind a restricted runtime agent with its own
-policy and lifecycle controls when the first managed package needs them.
-Per-instance storage, backup, restore, and access rules belong in that design.
-[App Specification proposal](VIBEHUB_APP_SPEC.md)
+An authenticated gateway is the next access milestone. Package distribution,
+upgrades, and multi-user validation build on separate decisions about creator
+rights, storage migration, and isolation.
+[App Specification](VIBEHUB_APP_SPEC.md)

@@ -180,6 +180,7 @@ function EditConnection({ id }: { id: string }) {
   const load = useCallback((signal: AbortSignal) => api.myApp(id, signal), [id])
   const result = useResource(load)
   if (result.error) return <ErrorState error={result.error} retry={result.retry} />
+  if (result.data?.runtime_type === 'managed_container') return <Notice>Use the controls in My Apps for this installation.</Notice>
   return result.data ? <ConnectionForm key={id} instance={result.data} /> : <Loading />
 }
 
