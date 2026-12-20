@@ -24,8 +24,8 @@ engine and the existing `inventory-vibehub-test:local` image.
 2. Review and approve the local Inventory package from the sibling checkout.
    The same local image supplies the Python interpreter for the fixed relay.
    The approval command prints both immutable image IDs. The optional
-   `--catalog-slug inventory` links the package to the Inventory listing if
-   you publish it.
+   `--catalog-slug inventory` links the package to the Inventory listing in
+   your Studio and on its public page after publication.
 
    ```sh
    cd backend
@@ -50,12 +50,14 @@ engine and the existing `inventory-vibehub-test:local` image.
    ```
 
 4. Open [VibeHub on this Mac](http://127.0.0.1:5175) and sign in with that
-   account. In **My Apps → Install on this Mac**, choose **Install** on
-   Inventory. Give it an optional name and confirm **Install**. When it shows
-   **Running**, choose **Open** to use it.
-5. Add a fictional item. Use **Stop** and **Start** or **Restart**, then open
-   it again and check the item. Install Inventory again with a second name
-   to get an empty instance with separate storage.
+   account. Open **My Apps → Add App → Install from Studio → Available
+   packages** and choose **Install** on Inventory. An eligible Studio listing
+   also offers **Install privately**. Enter an optional name and confirm.
+   When the launcher shows **Running**, choose **Open** to use it.
+5. In a test installation, add a fictional item. Use **Stop** or **Restart**
+   from the three-dot menu and **Start** from the card. Open the app again
+   and check the item. Install Inventory again with a second name to get
+   an empty instance with separate storage.
 
 Use the address printed by `make dev` if you use a custom frontend port.
 The managed app opens on `localhost` and VibeHub stays on `127.0.0.1` to keep
@@ -107,7 +109,7 @@ temporary filesystem. Its relay gets one quarter of a CPU core, 64 MiB of
 RAM, and a 32 PID limit. Both containers use read-only roots. Only the app
 has persistent mounts.
 
-**Instance details → Advanced → Measure resource usage** samples Docker's
+**Actions → Advanced information → Measure resource usage** samples Docker's
 actual CPU, memory usage, and time since the app container started. Image
 size is disk space for image layers, which copies can share. Runtime memory
 is RAM Docker reports for the current app container. Persistent storage is

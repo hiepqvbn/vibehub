@@ -1,7 +1,7 @@
 import pytest
 
 from app.main import create_app
-from conftest import TEST_PASSWORD, add, make_client, sign_in, transition
+from conftest import TEST_PASSWORD, add, make_client, publish, sign_in, transition
 
 APPS = "/api/v1/me/apps"
 CONNECTION = {"display_name": "My test library", "launch_url": "http://192.168.50.20:8080/library"}
@@ -41,7 +41,7 @@ def test_external_lifecycle_and_persistence(admin, settings):
 def test_multiple_connections_and_catalog_independence(admin, listing):
     draft = add(admin, listing)
     assert admin.post(APPS, json={**CONNECTION, "application_slug": draft["slug"]}).status_code == 404
-    published = transition(admin, draft, "publish")
+    published = publish(admin, draft)
     linked = {**CONNECTION, "application_slug": published["slug"], "icon": "catalog"}
     instances = [admin.post(APPS, json={**linked, "display_name": name}).json() for name in ("Office", "Family")]
     assert len({instance["id"] for instance in instances}) == 2
@@ -66,24 +66,24 @@ def test_guests_cannot_access_instances(client):
         assert client.request(method, path, json=CONNECTION).status_code == 401
 
 
-def test_user_and_creator_instances_are_private_even_from_admin(admin, app):
-    for role in ("user", "creator"):
+def test_viber_instances_are_private_even_from_admin(admin, app):
+    for role in ("user", "admin"):
         response = admin.post("/api/v1/admin/accounts", json={
             "username": f"invited-{role}", "display_name": f"Invited {role}",
             "password": TEST_PASSWORD, "role": role,
         })
         assert response.status_code == 201
     admin_only = admin.post(APPS, json=CONNECTION).json()
-    with make_client(app) as user, make_client(app) as creator:
+    with make_client(app) as user, make_client(app) as other_admin:
         sign_in(user, "invited-user")
-        sign_in(creator, "invited-creator")
-        assert user.get("/api/v1/manage/apps").status_code == 403
-        assert user.get(APPS).json() == creator.get(APPS).json() == []
+        sign_in(other_admin, "invited-admin")
+        assert user.get("/api/v1/manage/apps").json() == []
+        assert user.get(APPS).json() == other_admin.get(APPS).json() == []
         assert user.get(f"{APPS}/{admin_only['id']}").status_code == 404
         user_only = user.post(APPS, json=CONNECTION).json()
-        assert creator.post(APPS, json=CONNECTION).status_code == 201
+        assert other_admin.post(APPS, json=CONNECTION).status_code == 201
         assert [item["id"] for item in admin.get(APPS).json()] == [admin_only["id"]]
-        for outsider in (admin, creator):
+        for outsider in (admin, other_admin):
             path = f"{APPS}/{user_only['id']}"
             for method, suffix, data in (
                 ("GET", "", None), ("PUT", "", CONNECTION), ("DELETE", "", None),

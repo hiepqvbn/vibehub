@@ -104,7 +104,7 @@ def seed_demo(db: Session) -> int:
     existing = set(db.scalars(select(Application.slug)))
     if owner is None:
         owner = User(
-            username="demo-studio", display_name="Fictional Demo Studio", role="creator",
+            username="demo-studio", display_name="Fictional Demo Studio", role="user",
             is_active=False, password_hash=passwords.hash(token_urlsafe(32)),
         )
         db.add(owner)
@@ -119,7 +119,7 @@ def seed_demo(db: Session) -> int:
         db.add(Application(
             **{key: value for key, value in entry.items() if key not in {"category", "featured"}},
             slug=slug, category_id=category_ids[entry["category"]], creator=owner,
-            is_featured=entry["featured"], status="published", published_at=published_at,
+            is_featured=entry["featured"], status="published", visibility="catalog", published_at=published_at,
             updated_at=published_at, version="0.1 demo",
             privacy_information="Fictional listing for catalog development. It does not collect or store user data.",
         ))

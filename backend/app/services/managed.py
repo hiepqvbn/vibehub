@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -12,7 +13,7 @@ from app.instance_schemas import InstallInput, InstallOptions, InstanceCard, Ins
 from app.models import AppInstance, Application, User
 from app.services import instances
 from runtime_agent.protocol import (
-    INSPECT_BATCH, Action, AgentError, Inspect, Lifecycle, LocalAgent, Measure, Packages, Query,
+    INSPECT_BATCH, Action, AgentError, Availability, Inspect, Lifecycle, LocalAgent, Measure, Packages, Query,
     RuntimeView, Snapshot, Snapshots, Usage,
 )
 
@@ -31,7 +32,7 @@ class Access:
     @property
     def restriction(self) -> str | None:
         if not self.operator:
-            return "Managed apps require the explicitly configured local operator account."
+            return "Managed installation is available to the configured operator on this Mac."
         if self.settings.profile != "local" or self.settings.lan_ip is not None:
             return "Managed apps are available in the loopback-only local catalog."
         if self.hostname != "127.0.0.1" or self.peer != "127.0.0.1":
@@ -44,16 +45,63 @@ class Access:
         return LocalAgent(self.settings.runtime_directory)
 
 
-def install_options(access: Access) -> InstallOptions:
-    if not access.operator:
-        return InstallOptions()
+def runtime_status(access: Access) -> Availability:
     if reason := access.restriction:
-        return InstallOptions(enabled=True, reason=reason)
+        return Availability(available=False, reason=reason)
     try:
-        packages = access.require().call(Query(operation="packages"), Packages)
-        return InstallOptions(enabled=True, reason=packages.availability.reason, packages=packages.packages)
+        return access.require().call(Query(operation="status"), Availability)
     except AgentError as error:
-        return InstallOptions(enabled=True, reason=error.detail)
+        return Availability(available=False, reason=error.detail)
+
+
+def install_options(
+    db: Session, actor: User, access: Access, *, slug: str | None = None, listing_id: int | None = None,
+) -> InstallOptions:
+    scope = repo.installable_listings(actor)
+    if slug is not None or listing_id is not None:
+        listing_query = (scope.where(Application.id == listing_id) if listing_id is not None
+                         else repo.published_apps().where(Application.slug == slug))
+        listing = db.execute(listing_query.with_only_columns(Application.id, Application.slug)).one_or_none()
+        if listing is None:
+            raise Problem(404, "Application not found.")
+        listing_id, slug = listing
+    if reason := access.restriction:
+        return InstallOptions(reason=reason)
+    try:
+        result = access.require().call(Query(operation="packages"), Packages)
+    except AgentError as error:
+        return InstallOptions(enabled=True, reason=error.detail, availability=Availability(
+            available=False, reason=error.detail,
+        ), instances=installed_for(db, actor, access, listing_id, []))
+
+    if slug:
+        packages = [package for package in result.packages if package.catalog_slug == slug]
+    else:
+        linked_slugs = {package.catalog_slug for package in result.packages if package.catalog_slug}
+        visible_slugs = set(db.scalars(scope.with_only_columns(Application.slug).where(Application.slug.in_(linked_slugs))))
+        packages = [
+            package if package.catalog_slug in visible_slugs else package.model_copy(update={"catalog_slug": None})
+            for package in result.packages
+        ]
+    related = installed_for(db, actor, access, listing_id, [package.id for package in packages])
+    return InstallOptions(
+        enabled=True, reason=result.availability.reason, availability=result.availability,
+        approved_packages=len(result.packages) if slug is None else None, packages=packages, instances=related,
+    )
+
+
+def installed_for(
+    db: Session, actor: User, access: Access, listing_id: int | None, package_ids: list[UUID],
+) -> list[InstanceCard]:
+    if listing_id is None:
+        return []
+    # Older installations reserved before publication may only have the package link.
+    apps = db.scalars(instances.owned(actor).where(
+        AppInstance.runtime_type == "managed_container",
+        or_(AppInstance.application_id == listing_id,
+            and_(AppInstance.application_id.is_(None), AppInstance.package_id.in_(package_ids))),
+    ).order_by(AppInstance.last_opened_at.desc(), AppInstance.id.desc()))
+    return observed_cards(db, access, list(apps))
 
 
 def unavailable(reason: str) -> Snapshot:
@@ -81,7 +129,10 @@ def view(snapshot: Snapshot) -> RuntimeView:
 
 
 def list_apps(db: Session, actor: User, access: Access) -> list[InstanceCard]:
-    apps = instances.list_mine(db, actor)
+    return observed_cards(db, access, instances.list_mine(db, actor))
+
+
+def observed_cards(db: Session, access: Access, apps: list[AppInstance]) -> list[InstanceCard]:
     observed = observe(access, [app.runtime_id for app in apps if app.runtime_id is not None])
     cards = []
     retired = False
@@ -113,7 +164,7 @@ def detail(access: Access, app: AppInstance) -> InstanceDetail:
 def prior_install(db: Session, actor: User, payload: InstallInput) -> AppInstance | None:
     app = db.scalar(instances.owned(actor, include_removed=True).where(AppInstance.install_key == payload.install_key))
     if app is not None and (
-        app.package_id != payload.package_id or (payload.display_name and app.display_name != payload.display_name)
+        app.package_id != payload.package_id or (payload.display_name and app.initial_install_name != payload.display_name)
     ):
         raise Problem(409, "This installation request already belongs to another installation.")
     if app is not None and app.removed_at is not None:
@@ -138,12 +189,13 @@ def install(db: Session, actor: User, access: Access, payload: InstallInput) -> 
         raise Problem(404, "Choose a locally approved package.")
     if not package.available:
         raise Problem(409 if packages.availability.available else 503, package.reason or "This package is unavailable.")
-    listing = (db.scalar(repo.published_apps().where(Application.slug == package.catalog_slug))
+    listing = (db.scalar(repo.installable_listings(actor).where(Application.slug == package.catalog_slug))
                if package.catalog_slug else None)
+    name = payload.display_name or package.name
     app = AppInstance(
         owner_id=actor.id, application=listing, runtime_type="managed_container", runtime_id=uuid4(),
         package_id=package.id, install_key=payload.install_key, installed_version=package.version,
-        display_name=payload.display_name or package.name, icon="catalog" if listing else "box",
+        display_name=name, initial_install_name=name, icon="catalog" if listing else "box",
         color="indigo",
     )
     db.add(app)

@@ -1,27 +1,28 @@
+from sqlalchemy import Select
 from sqlalchemy.orm import Session
 
 from app import repositories as repo
 from app.core.errors import Problem
 from app.db.database import utc_now
 from app.models import Application, User
-from app.schemas import AppInput, AppUpdate, FeatureInput, ManagedApp, ManagedCard, Transition
+from app.schemas import AppInput, AppUpdate, FeatureInput, ManagedApp, ManagedCard, ModerationTransition, Transition
 from app.services.catalog import card_fields, detail_fields, methods_for
 
 
 def managed_detail(app: Application) -> ManagedApp:
     return ManagedApp(
-        **detail_fields(app), id=app.id, status=app.status, revision=app.revision,
+        **detail_fields(app), id=app.id, status=app.status, visibility=app.visibility, revision=app.revision,
         keywords=app.keywords, review_note=app.review_note,
     )
 
 
-def list_managed(db: Session, actor: User) -> list[ManagedCard]:
-    apps = db.scalars(repo.managed_apps(actor).order_by(Application.updated_at.desc(), Application.id.desc()))
-    return [ManagedCard(**card_fields(app), id=app.id, status=app.status) for app in apps]
+def list_managed(db: Session, scope: Select[tuple[Application]]) -> list[ManagedCard]:
+    apps = db.scalars(scope.order_by(Application.updated_at.desc(), Application.id.desc()))
+    return [ManagedCard(**card_fields(app), id=app.id, status=app.status, visibility=app.visibility) for app in apps]
 
 
 def create(db: Session, actor: User, payload: AppInput) -> ManagedApp:
-    category = repo.require_category(db, payload.category_id)
+    category = repo.require_category(db, payload.category_id) if payload.category_id is not None else None
     app = Application(
         **payload.model_dump(mode="json"),
         slug=repo.unique_slug(db, Application, payload.name, "app"),
@@ -41,6 +42,8 @@ def check_revision(app: Application, revision: int) -> None:
 
 def check_ready(app: Application) -> None:
     required = {
+        "short description": app.short_description,
+        "category": app.category_id,
         "overview": app.description,
         "problem it solves": app.problem_statement,
         "privacy information": app.privacy_information,
@@ -54,18 +57,23 @@ def check_ready(app: Application) -> None:
         raise Problem(422, "Complete the following before review or publication. " + ", ".join(missing) + ".")
 
 
-def update(db: Session, actor: User, app: Application, payload: AppUpdate) -> ManagedApp:
+def update(db: Session, app: Application, payload: AppUpdate, *, moderation: bool = False) -> ManagedApp:
     check_revision(app, payload.revision)
     if app.status == "archived":
         raise Problem(409, "Restore this listing to draft before editing it.")
-    category = repo.require_category(db, payload.category_id)
+    if moderation and app.status != "published":
+        raise Problem(409, "Review the submitted listing or ask its owner for changes.")
+    if not moderation and app.status == "pending_review":
+        raise Problem(409, "Withdraw the submission before editing.")
+    category = repo.require_category(db, payload.category_id) if payload.category_id is not None else None
     for key, value in payload.model_dump(mode="json", exclude={"revision"}).items():
         setattr(app, key, value)
     app.category = category
-    if app.status == "published" and actor.role == "admin":
+    if moderation:
         check_ready(app)
     else:
         app.status = "draft"
+        app.visibility = "private"
         app.is_featured = False
         app.review_note = ""
     app.updated_at = utc_now()
@@ -73,32 +81,46 @@ def update(db: Session, actor: User, app: Application, payload: AppUpdate) -> Ma
     return managed_detail(app)
 
 
-def transition(db: Session, actor: User, app: Application, payload: Transition) -> ManagedApp:
+def transition(db: Session, app: Application, payload: Transition) -> ManagedApp:
+    moves = {
+        "submit": ({"draft", "rejected"}, "pending_review", "catalog"),
+        "withdraw": ({"pending_review"}, "draft", "private"),
+        "archive": ({"draft", "pending_review", "published", "rejected"}, "archived", "private"),
+        "restore": ({"archived"}, "draft", "private"),
+    }
     check_revision(app, payload.revision)
-    action = payload.action
-    if action in {"publish", "reject"} and actor.role != "admin":
-        raise Problem(403, "Administrator access is required.")
-
-    allowed_sources = {
-        "submit": {"draft", "rejected"},
-        "publish": {"draft", "pending_review", "rejected"},
-        "reject": {"pending_review"},
-        "archive": {"draft", "pending_review", "published", "rejected"},
-        "restore": {"archived"},
-    }
-    if app.status not in allowed_sources[action]:
+    sources, status, visibility = moves[payload.action]
+    if app.status not in sources:
         raise Problem(409, "This action is unavailable for the current listing status.")
-    if action in {"submit", "publish"}:
+    if payload.action == "submit":
         check_ready(app)
-    targets = {
-        "submit": "pending_review", "publish": "published", "reject": "rejected",
-        "archive": "archived", "restore": "draft",
+    app.status = status
+    app.visibility = visibility
+    app.review_note = ""
+    app.is_featured = False
+    repo.commit(db)
+    return managed_detail(app)
+
+
+def moderate(db: Session, app: Application, payload: ModerationTransition) -> ManagedApp:
+    moves = {
+        "publish": ({"pending_review"}, "published"),
+        "reject": ({"pending_review"}, "rejected"),
+        "archive": ({"pending_review", "published", "rejected"}, "archived"),
     }
-    app.status = targets[action]
-    app.review_note = payload.note if action == "reject" else ""
-    if action == "publish" and app.published_at is None:
-        app.published_at = utc_now()
-    if app.status != "published":
+    check_revision(app, payload.revision)
+    sources, status = moves[payload.action]
+    if app.status not in sources:
+        raise Problem(409, "This action is unavailable for the current listing status.")
+    if payload.action == "publish":
+        check_ready(app)
+        if app.published_at is None:
+            app.published_at = utc_now()
+    if payload.action == "reject" and not payload.note:
+        raise Problem(422, "Add feedback so the owner knows what to change.")
+    app.status = status
+    app.review_note = payload.note if payload.action == "reject" else ""
+    if status != "published":
         app.is_featured = False
     repo.commit(db)
     return managed_detail(app)

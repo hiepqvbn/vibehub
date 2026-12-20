@@ -2,37 +2,63 @@
 
 ## v0.1 · Local catalog
 
-Search, filters, published app pages, and device-local bookmarks. Invited
-creators prepare listings and administrators review what appears in the
-catalog. Source code and releases stay with their creators.
+Search, filters, public listing pages, browser bookmarks, and administrative
+review. App source and releases stay with their authors.
 
-## v0.2 · External application launcher
+## v0.2 · Personal launcher
 
-My Apps saves owner-scoped shortcuts for independently running applications,
-with pinning and launch history.
+Owner-scoped shortcuts for independently running apps, with pinning and
+launch history.
 
-## v0.3 · Inventory packaging compatibility experiment
+## v0.3 · Inventory compatibility
 
-Inventory 1.2.0 implements the draft manifest and runs as separate ARM64
-containers with independent storage on Docker Desktop.
+Inventory 1.2.0 implements the draft manifest and runs as independent ARM64
+containers on Docker Desktop.
 
-## v0.4a · Local approved container runtime
+## v0.4a · Local managed runtime
 
-The local operator approves exact images, starts fresh instances from My
-Apps, and manages lifecycle and storage through the local agent. Inventory's
-browser endpoint is loopback-only.
+One configured operator approves exact local images and manages independent
+installations through the runtime agent. Each copy has its own retained data
+volume and loopback browser ingress.
+
+## v0.4a.1 · Product structure and user experience
+
+Guest, Viber, and Admin experiences, self-registration, clear navigation,
+account bookmarks, Studio, and a separate Admin Console. The current local
+runtime remains available through My Apps, eligible Explore listings, and
+Studio.
+
+## v0.4a.2 · Creator integration
+
+GitHub metadata import, manifest inspection, compatibility reports, private
+application import, and creator integration prompts.
+
+## v0.4a.3 · Distribution and installation
+
+Complete the distribution workflow, add GUI package approval within the trust
+boundary, and simplify installation from Explore and Studio.
 
 ## v0.4b · Authenticated application gateway
 
-Authorize access to the full app origin, including API, media, and downloads.
-Keep app backends behind the gateway.
+Protect the full installed app origin, including APIs, media, and downloads,
+with VibeHub authentication and per-instance authorization.
 
-## v0.5 · Simplified package distribution and installation
+## v0.5 · Remote package distribution
 
-Define creator rights, package provenance, distribution, and reviewed upgrade
-and rollback workflows.
+Define package provenance, rights, and approved image retrieval. Support
+reviewed upgrades and rollbacks.
 
-## v0.6 · Multi-user hosting validation
+## v0.6 · Multi-user managed hosting
 
-Evaluate tenant isolation, resource accounting, recovery, and support for
-independent users before expanding hosting.
+Validate tenant isolation and recovery, then add quotas and resource
+management for independent users.
+
+## v0.7 · Trusted friends beta
+
+Test everyday discovery, contribution, installation, and recovery with a
+small invited group.
+
+## Future
+
+AI-assisted customization, public release, payments, donations, and creator
+incentives.

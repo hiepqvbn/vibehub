@@ -1,4 +1,4 @@
-from conftest import add, make_client, transition
+from conftest import add, make_client, moderate, publish, transition
 
 from app.core.config import Settings
 from app.db.database import engine_for, migrate, session_factory
@@ -26,14 +26,14 @@ def test_publish_filters_detail_and_restart(admin, listing, settings):
         f"{API}/manage/apps/{draft['id']}",
         json={**listing, "version": "1.2", "revision": draft["revision"]},
     ).json()
-    published = transition(admin, updated, "publish")
+    published = publish(admin, updated)
     feature_result = admin.patch(
-        f"{API}/manage/apps/{draft['id']}/featured",
+        f"{API}/admin/apps/{draft['id']}/featured",
         json={"revision": published["revision"], "is_featured": True},
     )
     assert feature_result.status_code == 200
     second = add(admin, {**listing, "name": "Another Ledger", "links": {"live": "https://second.example.org"}})
-    transition(admin, second, "publish")
+    publish(admin, second)
     apps = admin.get(f"{API}/apps", params={
         "q": "quan ly chi tieu", "category": "money", "tag": "chi tieu",
         "method": "download", "platform": "ios", "sort": "name",
@@ -53,7 +53,7 @@ def test_publish_filters_detail_and_restart(admin, listing, settings):
         assert public["version"] == "1.2"
         assert public["is_featured"] is True
         assert public["related"][0]["slug"] == second["slug"]
-        assert not {"status", "review_note", "id", "keywords", "password_hash"}.intersection(public)
+        assert not {"visibility", "status", "review_note", "id", "keywords", "password_hash"}.intersection(public)
 
 
 def test_status_transitions_and_stale_updates(admin, listing):
@@ -62,22 +62,23 @@ def test_status_transitions_and_stale_updates(admin, listing):
     assert admin.get(f"{API}/apps/{draft['slug']}").status_code == 404
     stale = admin.put(f"{API}/manage/apps/{draft['id']}", json={**listing, "revision": draft["revision"]})
     assert stale.status_code == 409
-    rejected = transition(admin, pending, "reject", "Clarify which devices are supported.")
+    rejected = moderate(admin, pending, "reject", "Clarify which devices are supported.")
     assert rejected["review_note"].startswith("Clarify")
     assert admin.get(f"{API}/apps/{draft['slug']}").status_code == 404
-    published = transition(admin, rejected, "publish")
+    published = publish(admin, rejected)
     saved = admin.put(
-        f"{API}/manage/apps/{draft['id']}", json={**listing, "version": "1.1", "revision": published["revision"]},
+        f"{API}/admin/apps/{draft['id']}", json={**listing, "version": "1.1", "revision": published["revision"]},
     ).json()
     assert saved["status"] == "published"
-    featured = admin.patch(f"{API}/manage/apps/{draft['id']}/featured", json={
+    featured = admin.patch(f"{API}/admin/apps/{draft['id']}/featured", json={
         "revision": saved["revision"], "is_featured": True,
     }).json()
-    archived = transition(admin, featured, "archive")
+    archived = moderate(admin, featured, "archive")
     assert archived["is_featured"] is False
     assert admin.get(f"{API}/apps/{draft['slug']}").status_code == 404
     restored = transition(admin, archived, "restore")
-    assert restored["status"] == "draft"
+    assert restored["status"] == "draft" and restored["visibility"] == "private"
+    assert admin.get(f"{API}/admin/apps/{draft['id']}").status_code == 404
     assert admin.get(f"{API}/apps/{draft['slug']}").status_code == 404
 
 
@@ -97,3 +98,4 @@ def test_demo_catalog_is_separate(settings):
         assert local_client.get(f"{API}/apps").json()["total"] == 0
         assert demo_client.get(f"{API}/apps").json()["total"] == 6
         assert demo_client.get(f"{API}/catalog").json()["demo"] is True
+        assert demo_client.get(f"{API}/auth/registration").json()["enabled"] is False

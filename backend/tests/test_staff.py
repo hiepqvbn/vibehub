@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import create_app
-from conftest import TEST_PASSWORD, add, make_client, sign_in, transition
+from conftest import TEST_PASSWORD, add, make_client, moderate, sign_in, transition
 
 API = "/api/v1"
 
@@ -51,18 +51,18 @@ def test_unsafe_methods_require_same_origin_marker(admin):
     assert admin.get(f"{API}/auth/me").json()["role"] == "admin"
 
 
-def test_creator_scope_review_and_revoking_access(admin, app, listing):
-    creator_ids = {}
-    for username in ("creator-one", "creator-two"):
-        result = admin.post(f"{API}/admin/creators", json={
+def test_studio_scope_review_and_revoking_access(admin, app, listing):
+    viber_ids = {}
+    for username in ("viber-one", "viber-two"):
+        result = admin.post(f"{API}/admin/accounts", json={
             "username": username, "display_name": username, "password": TEST_PASSWORD,
         })
         assert result.status_code == 201
-        creator_ids[username] = result.json()["id"]
+        viber_ids[username] = result.json()["id"]
 
     with make_client(app) as first, make_client(app) as second:
-        sign_in(first, "creator-one")
-        sign_in(second, "creator-two")
+        sign_in(first, "viber-one")
+        sign_in(second, "viber-two")
         own = add(first, listing)
         path = f"{API}/manage/apps/{own['id']}"
         assert [item["id"] for item in first.get(f"{API}/manage/apps").json()] == [own["id"]]
@@ -70,15 +70,24 @@ def test_creator_scope_review_and_revoking_access(admin, app, listing):
         assert second.get(path).status_code == 404
         assert second.put(path, json={**listing, "revision": own["revision"]}).status_code == 404
         assert second.post(f"{path}/transition", json={"action": "archive", "revision": own["revision"]}).status_code == 404
-        assert first.post(f"{path}/transition", json={"action": "publish", "revision": own["revision"]}).status_code == 403
-        assert first.patch(f"{path}/featured", json={"is_featured": True, "revision": own["revision"]}).status_code == 403
-        assert first.get(f"{API}/admin/creators").status_code == 403
+        moderation = f"{API}/admin/apps/{own['id']}"
+        assert first.post(f"{moderation}/transition", json={"action": "publish", "revision": own["revision"]}).status_code == 403
+        assert first.patch(f"{moderation}/featured", json={"is_featured": True, "revision": own["revision"]}).status_code == 403
+        assert first.get(f"{API}/admin/accounts").status_code == 403
+        assert admin.get(path).status_code == 404
+        assert admin.get(moderation).status_code == 404
         submitted = transition(first, own, "submit")
-        published = transition(admin, submitted, "publish")
+        assert admin.get(moderation).json()["status"] == "pending_review"
+        withdrawn = transition(first, submitted, "withdraw")
+        assert withdrawn["visibility"] == "private"
+        assert admin.get(moderation).status_code == 404
+        submitted = transition(first, withdrawn, "submit")
+        published = moderate(admin, submitted, "publish")
         edited = first.put(path, json={**listing, "version": "2", "revision": published["revision"]}).json()
         assert edited["status"] == "draft"
         assert first.get(f"{API}/apps/{own['slug']}").status_code == 404
-        assert admin.patch(f"{API}/admin/creators/{creator_ids['creator-one']}", json={"is_active": False}).status_code == 200
+        assert admin.get(moderation).status_code == 404
+        assert admin.patch(f"{API}/admin/accounts/{viber_ids['viber-one']}", json={"is_active": False}).status_code == 200
         assert first.get(f"{API}/auth/me").json() is None
         assert first.get(path).status_code == 401
 
@@ -113,7 +122,7 @@ def test_github_links_and_publish_requirements(admin, listing):
     assert admin.post(f"{API}/manage/apps", json=wrong_repo).status_code == 422
     draft = add(admin, {**listing, "links": {}, "version": "", "privacy_information": ""})
     response = admin.post(f"{API}/manage/apps/{draft['id']}/transition", json={
-        "action": "publish", "revision": draft["revision"],
+        "action": "submit", "revision": draft["revision"],
     })
     assert response.status_code == 422
     assert "privacy information" in response.json()["detail"]

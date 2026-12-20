@@ -1,18 +1,16 @@
 .signin { max-width: 430px; margin: 12px auto 24px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper); padding: 25px; box-shadow: var(--shadow); }
 .signin h1 { font-size: 2.1rem; margin-block-start: 12px; }
+.signin > p { margin-block-start: 13px; color: var(--muted); }
 .signin .form-stack { margin-block-start: 20px; }
 .form-stack { display: grid; gap: 13px; align-content: start; }
 .form-stack > .button { width: fit-content; }
 .signin .button { width: 100%; }
 .fields-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
-.staff-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 23px; padding: 7px; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); }
-.staff-nav { flex-wrap: wrap; }
-.staff-nav a { min-height: 36px; padding: 6px 10px; font-size: .83rem; }
-.staff-session { display: flex; align-items: center; gap: 8px 11px; }
-.staff-session > span { font-size: .85rem; color: var(--muted); overflow-wrap: anywhere; }
-.staff-page > .notice { margin-block-end: 12px; }
-.staff-filter { max-width: 220px; margin-block-end: 11px; }
+.staff-page > .notice, .admin-content > .notice { margin-block-end: 12px; }
+.workspace-list-controls { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 7px 12px; margin-block-end: 11px; }
+.workspace-list-controls h2 { font-size: 1.35rem; font-weight: 760; }
+.staff-filter { max-width: 220px; }
 .listing-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow: clip; }
 .listing-row, .admin-row { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 61px; padding: 11px 13px; }
 .listing-row + .listing-row, .admin-row + .admin-row { border-top: 1px solid var(--line); }
@@ -33,6 +31,8 @@
 .editor-panel h2 { font-size: 1.19rem; font-weight: 760; line-height: 1.25; letter-spacing: -.025em; }
 .listing-form .editor-panel { margin-block-end: 12px; }
 .listing-form .editor-panel h2 { margin-block-end: 13px; }
+.metadata-import summary { font-weight: 720; cursor: pointer; }
+.metadata-import[open] summary { margin-block-end: 12px; }
 .listing-form fieldset, .platform-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .platform-field legend { font-weight: 690; font-size: .89rem; margin-block-end: 7px; }
 .checkbox-grid { display: flex; flex-wrap: wrap; gap: 6px 11px; }
@@ -45,6 +45,27 @@
 .screenshot-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; gap: 8px; width: 100%; }
 .preview-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-end: 10px; color: var(--muted); font-size: .9rem; font-weight: 660; }
 .admin-columns { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.account-row { flex-wrap: wrap; }
+.account-row select { min-height: 38px; border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--paper); }
+.account-reset { margin-block-start: 14px; }
+.admin-header { background: var(--paper); border-bottom: 1px solid var(--line); }
+.admin-header-inner, .admin-identity { display: flex; align-items: center; gap: 14px; }
+.admin-header-inner { min-height: 68px; justify-content: space-between; }
+.admin-identity > span { color: var(--muted); font-size: .86rem; border-inline-start: 1px solid var(--line); padding-inline-start: 14px; }
+.admin-layout { display: grid; grid-template-columns: 188px minmax(0, 1fr); gap: clamp(16px, 3.2vw, 38px); align-items: start; padding-block: 24px 48px; }
+.admin-sidebar { position: sticky; top: 16px; padding-inline-end: 12px; border-inline-end: 1px solid var(--line); }
+.admin-sidebar nav { display: grid; gap: 4px; }
+.admin-sidebar a { display: flex; align-items: center; gap: 8px; padding: 8px 10px; min-height: 44px; border-radius: 9px; color: var(--muted); font-size: .9rem; font-weight: 670; }
+.admin-sidebar a:hover, .admin-sidebar a.active { color: var(--accent-dark); background: var(--accent-tint); }
+.admin-content { min-width: 0; }
+.admin-content .detail-grid { grid-template-columns: minmax(0, 1fr); }
+.admin-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); margin: 0 0 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.admin-facts > div { padding: 14px 17px; min-width: 0; }
+.admin-facts dt { color: var(--muted); font-size: .85rem; }
+.admin-facts dd { margin: 4px 0 0; font-weight: 740; overflow-wrap: anywhere; }
+.overview-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.overview-metrics dd { font-size: 1.32rem; }
+.overview-metrics dd a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 770px) {
   .editor-layout, .admin-columns { grid-template-columns: 1fr; }
@@ -55,9 +76,23 @@
   .editor-actions .form-stack > .form-stack { flex: 1 0 100%; }
 }
 
+@media (max-width: 720px) {
+  .admin-layout { grid-template-columns: minmax(0, 1fr); padding-block-start: 10px; }
+  .admin-sidebar { position: static; border: 0; padding: 0; }
+  .admin-sidebar nav { display: flex; flex-wrap: wrap; gap: 0 4px; }
+  .admin-sidebar a { padding-inline: 8px; }
+}
+
 @media (max-width: 525px) {
-  .staff-toolbar { align-items: flex-start; }
-  .staff-session { width: 100%; justify-content: space-between; }
+  .admin-identity > span { display: none; }
+  .admin-header-inner { min-height: 61px; }
+  .admin-header-inner .brand { font-size: 1.22rem; gap: 6px; }
+  .admin-header-inner .brand img { width: 31px; height: 31px; }
+  .admin-header .button { min-height: 44px; padding-inline: 9px; font-size: .81rem; }
+  .admin-sidebar a { font-size: .83rem; }
+  .admin-sidebar a svg { width: 15px; }
+  .overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .listing-actions .button, .account-row .button, .account-row select { min-height: 44px; }
   .listing-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; }
   .listing-row > .app-icon { grid-row: span 2; align-self: start; }
   .listing-state { grid-column: 2; }

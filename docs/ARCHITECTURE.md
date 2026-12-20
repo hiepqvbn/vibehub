@@ -2,12 +2,11 @@
 
 ```mermaid
 flowchart LR
-  Browser["Guest or staff browser"] --> UI["React UI and Vite proxy"]
-  Browser --> Saved["Browser bookmarks"]
+  Browser["Guest, Viber, or Admin browser"] --> UI["React UI and Vite proxy"]
   UI --> API["FastAPI /api/v1"]
-  API --> Services["Catalog, listings, accounts, categories"]
+  API --> Services["Catalog, Studio, moderation, accounts, Saved, My Apps"]
   Services --> DB["SQLAlchemy and SQLite"]
-  Browser --> Source["Creator's app, GitHub, or setup guide"]
+  Browser --> Source["Author's app, GitHub, or setup guide"]
   Browser --> External["Owner's external app"]
   Services -->|"Authenticated Unix socket"| Agent["Local runtime agent"]
   Agent --> Docker["Local Docker Engine"]
@@ -17,120 +16,97 @@ flowchart LR
   Managed --> Volume["Dedicated named storage"]
 ```
 
-## Responsibilities
+## Boundaries
 
-`frontend/src/api` holds typed requests and contracts. Public features render
-the same published card data across Home, Explore, Saved, and Related apps.
-Explore keeps search, filters, sort, and page in the URL. The saved-apps
-provider manages stable slugs in localStorage, keyed by catalog profile.
-Shared labels live in `frontend/src/copy.ts`. Feature-specific English copy
-stays with the screen that uses it.
+`frontend/src/api` holds typed contracts and requests. Home, Explore, public
+detail, and Saved use the same catalog card data. Explore keeps its filters
+and page in the URL. Public navigation, Studio, and the Admin Console share
+components for listings and forms. Interface switching changes routes within
+one session. Shared labels live in `frontend/src/copy.ts`.
 
-`backend/app/api/v1` adapts HTTP requests to services. Services own publication
-requirements, status changes, access methods, normalized search, and account
-handling. The repository module owns shared query scopes and transaction
-conflict handling. SQLAlchemy models and Alembic migrations define persistence.
+`backend/app/api/v1` adapts HTTP to services. Services enforce registration,
+publication requirements, revision checks, instance ownership, and runtime
+eligibility. SQLAlchemy query scopes distinguish published listings,
+owner-only Studio data, and material explicitly shared with moderation.
 
 ## Data
 
-| Table | Purpose |
+| Store | Purpose |
 | --- | --- |
-| `users` | Local administrators, creators, and invited users, with Argon2id password hashes and a sign-in preference |
-| `login_sessions` | Token digests, owner, and expiration |
-| `categories` | Stable category slugs, display names, icons, and order |
-| `applications` | Stable app slugs, owner and category references, listing fields, publication and review state |
-| `app_instances` | Owner-scoped external shortcuts and managed installations, with optional catalog references and launch history |
+| `users` and `login_sessions` | Viber and Admin accounts, password hashes, preferences, and expiring session digests |
+| `categories` | Stable category slugs, display names, icons, and ordering |
+| `applications` | Listing metadata, owner, stable slug, visibility, review status, and revision |
+| `saved_applications` | Unique account and application pairs with save timestamps |
+| `app_instances` | Personal shortcuts and managed installations with optional references to an application and package |
+| Runtime approval and resource registry | Exact approved image IDs, manifests, and resource ownership, managed by the local agent |
 
-Freeform tags, search phrases, feature lists, supported platforms, screenshots,
-and typed access links are short JSON values owned by a listing. Foreign keys
-protect owners and category references. The status/publication index narrows
-catalog reads. Public search filters the published subset, folds accents
-(including Vietnamese **đ**), matches text locally, and paginates results.
-This keeps SQLite setup small for the expected catalog size.
+Visibility records whether listing metadata is private or shared with
+catalog moderation. Review status tracks draft, review, publication,
+rejection, and archive. Public queries require catalog visibility and
+published status. A submission explicitly shares its metadata with
+moderation. Withdrawing or restoring a listing returns it to private draft.
+The publication checks require complete catalog metadata and a distribution
+option. Drafts can start with a name and optional metadata.
 
-Slugs stay stable through edits. An application keeps its first publication
-date for recency sorting. Version checks guard concurrent edits and review
-actions. An admin can publish a complete draft or approve a submission.
-Archives can be restored as drafts. Creator edits to a published listing
-move it back to draft. The homepage shows distinct featured and recent cards
-when there are enough listings.
+Public search filters the published set, folds accents including Vietnamese
+**đ**, and paginates results. Featured and related queries use the same
+published scope. Slugs and first publication times survive edits. Revision
+checks keep simultaneous edits and review actions consistent.
 
-Each instance belongs to one account and can link to a published catalog app
-at registration. Multiple instances can point to the same catalog listing.
-Ownership queries always filter by the authenticated account. Admin access to
-the public catalog and user directory confers no access to other accounts'
-instances. List responses omit launch addresses, and only the owner can view
-or change an address or resolve a launch destination.
-
-The v0.2 Alembic upgrade adds `app_instances` and widens the user role
-constraint. SQLite rebuilds the account table in a migration transaction.
-The transaction checks foreign keys before commit so existing creator and
-session references survive the rebuild.
-
-The v0.4a upgrade extends the same table with the package reference, runtime
-ID, owner-specific installation request key, and removal timestamp. Managed
-installations resolve their launch address from the agent's observed state.
-The catalog database holds neither the Docker API credentials nor the
-application's data. SQLite schema upgrades use a consistent backup before
-changing existing tables. Browser bookmarks keep their existing origin keys.
+Bookmarks use authenticated account and application IDs and are returned
+while the listing is published. A bookmark and an installation are
+independent. Local storage is consulted only when the Viber explicitly
+imports legacy bookmarks for the current profile.
 
 ## API and sessions
 
 - Catalog reads use `GET /api/v1/catalog`, `/apps`, and `/apps/{slug}`.
-  They return published app information. The metadata endpoint also serves
-  database-driven categories and available tags.
-- Session endpoints live under `/auth`. Creator listing operations live under
-  `/manage/apps`. Category and account administration lives under `/admin`.
-  Each path is relative to `/api/v1`.
-- The API uses Pydantic request and response schemas. Validation issues
-  identify fields. Permission checks and ownership run on the server.
-- Staff sign-in issues an expiring, opaque cookie. The API keeps only the token
-  digest, checks account access on each request, and revokes sessions when
-  access is disabled. The browser sends a same-origin request marker for
-  writes. The API checks request origins and uses strict, HttpOnly cookies.
-- Descriptions and installation instructions render as plain text. The
-  application validates public HTTP(S) URLs and GitHub release paths
-  syntactically. Reviewers verify ownership, link behavior, and listing claims.
-  External images can load in the visitor's browser without sending the page
-  address as a referrer.
+- `/auth` handles local registration, sign-in, preferences, and logout.
+- `/manage/apps` is the owner-only Studio API for all authenticated accounts.
+  Admin moderation uses `/admin/apps` and the catalog visibility scope.
+- `/me/saved` and `/me/apps` resolve records from the authenticated owner.
+- `/admin` exposes the account directory, categories, aggregate statistics,
+  active settings, and operator-restricted runtime information.
 
-The external runtime is a browser navigation resolved by
-`POST /api/v1/me/apps/{id}/open`. It checks the owner and records when the
-destination was issued. Separate browser hostnames keep host-scoped VibeHub
-cookies away from the connected app, including when apps use separate ports.
-The app's own server and login remain responsible for the external session.
+Sign-in and sign-up issue expiring, opaque cookies with HttpOnly and strict
+same-site behavior. Disabling an account or resetting its password revokes
+its sessions. Request origins and a same-origin marker protect writes.
+Registration uses the existing password hashing implementation and a
+separate rate limit. Public URLs are validated and listing metadata renders
+as plain text. Studio previews use the same rendering.
 
-### Local runtime
+Opening an instance resolves its destination only for the owner through
+`POST /api/v1/me/apps/{id}/open`. It records when the address was issued.
+The browser opens a separate hostname without forwarding VibeHub credentials
+or a referrer. An administrator's platform role grants aggregate runtime
+counts and authorized moderation data. The OS user who can read SQLite or
+its backups can read the stored metadata.
 
-The package, install, lifecycle, and usage routes under `/api/v1/me/apps`
-are private to My Apps. The service gates managed operations on the configured
-operator, request loopback, and ownership. It saves an installation reservation
-before dispatching to the agent. Retrying the same request key returns that
-reservation, including across API restarts.
+## Local runtime
 
-`backend/runtime_agent` runs separately. The backend imports the IPC contract
-and client. The agent verifies local image approval, provisions named volumes
-and isolated networks, and reconciles real container and readiness state.
-Private JSON files in the agent directory record approvals and resource
-ownership. Named volumes persist through container replacement and removal.
-The browser connects directly to the instance's loopback relay.
+The backend checks the configured operator username, loopback catalog and
+request, and instance ownership before dispatching over the private Unix
+socket. Runtime approval, Docker access, readiness probes, and lifecycle
+actions stay in `backend/runtime_agent`. The agent uses exact approved
+images, isolated networks, loopback relays, and dedicated volumes. Each
+installation saves a reservation before Docker work so retrying an install
+request reuses the reservation.
+
+A package can link to a stable listing slug whether the listing is public
+or belongs to the installing operator privately. Approvals without a usable
+listing link remain selectable as standalone packages. Restricted package
+responses omit slugs that the requester cannot access. Metadata edits and
+listing archives retain existing instance and storage records.
 [Runtime security](RUNTIME_SECURITY.md)
 
-## Growth paths
+## Schema upgrades
 
-GitHub OAuth can add a provider identity and issue the same local session once
-an account is resolved. Keep account and ownership checks independent of the
-sign-in provider. Account bookmark sync can build on the stable slug and the
-saved-apps provider. VibeHub can add translated message dictionaries and
-localized listing fields when Vietnamese and Japanese are introduced.
-
-The schema uses portable relational columns and SQLAlchemy JSON. A future
-PostgreSQL move will need a driver, a data migration, and database-specific
-acceptance tests. Move search to a database index when measured catalog
-performance calls for it. Keep third-party managed hosting as a separate
-system with its own security model.
-
-An authenticated gateway is the next access milestone. Package distribution,
-upgrades, and multi-user validation build on separate decisions about creator
-rights, storage migration, and isolation.
-[App Specification](VIBEHUB_APP_SPEC.md)
+Online SQLite upgrades create and verify a private, consistent backup before
+changing a populated database, then check foreign keys before committing.
+Revision `0004_viber_workspaces` maps historical creator roles to Viber,
+backfills visibility from publication state, permits a draft without a
+category, adds account bookmarks, and preserves managed install request
+names independently of display name edits. The upgrade retains existing
+primary keys, password hashes, login sessions, listings, preferences, and
+runtime references. The demo database has its own upgrade and backup.
+[Verification](V04A1_VERIFICATION.md)

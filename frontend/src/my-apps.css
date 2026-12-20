@@ -37,11 +37,13 @@
 .picker-app:hover { background: var(--accent-tint); }
 .picker-app .app-icon { width: 32px; height: 32px; border-radius: 8px; }
 .picker-app .app-icon svg { width: 17px; height: 17px; }
-.runtime-packages { margin-block: 24px; }
-.runtime-heading { flex-wrap: wrap; }
-.runtime-heading h2, .runtime-heading button { margin-block: 0; }
 .runtime-install-form { min-width: 0; }
-.runtime-actions { flex-wrap: wrap; align-items: flex-start; }
+.install-alternative { margin-block-start: 18px; }
+.add-choice { align-items: flex-start; gap: 8px; }
+.add-choice:hover { color: var(--accent-dark); border-color: #cfc8ed; }
+.add-choice strong { font-size: 1.08rem; }
+.add-choice > span:last-child { color: var(--muted); font-size: .88rem; }
+.choice-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; background: var(--accent-tint); color: var(--accent-dark); border-radius: 12px; margin-block-end: 4px; }
 .runtime-state { display: flex; align-items: center; gap: 7px; font-size: .88rem; font-weight: 700; color: var(--muted); }
 .runtime-state::before { content: ''; inline-size: 8px; block-size: 8px; border-radius: 50%; background: currentColor; }
 .runtime-state[data-state="running"] { color: #237052; }
@@ -54,18 +56,10 @@
 
 @media (max-width: 830px) {
   .connection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .header-inner { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; }
-  .header .public-nav { justify-content: center; gap: 2px; }
-  .header .public-nav a { padding-inline: 8px; }
-}
-
-@media (max-width: 720px) {
-  .header-inner { grid-template-columns: 1fr auto; gap: 3px 8px; padding-block: 8px 4px; }
-  .header .portal-link { grid-column: 2; grid-row: 1; }
-  .header .public-nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; gap: 3px; }
 }
 
 @media (max-width: 620px) {
   .connection-grid { grid-template-columns: minmax(0, 1fr); }
   .connection-card .icon-button { min-width: 44px; min-height: 44px; }
+  .connection-menu-items > * { min-height: 44px; }
 }

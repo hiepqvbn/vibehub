@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     session_hours: int = Field(default=12, ge=1, le=72)
     password_min_length: int = Field(default=12, ge=1, le=128)
+    self_registration: bool = True
     runtime_operator: str = Field(default="", pattern=r"^([a-z0-9][a-z0-9_.-]{2,39})?$")
     runtime_port_start: int = Field(default=19000, ge=1024, le=65535)
     runtime_port_end: int = Field(default=19999, ge=1024, le=65535)
@@ -99,3 +100,7 @@ class Settings(BaseSettings):
     @property
     def cookie_name(self) -> str:
         return "vibehub_demo_session" if self.profile == "demo" else "vibehub_session"
+
+    @property
+    def registration_enabled(self) -> bool:
+        return self.profile == "local" and self.self_registration

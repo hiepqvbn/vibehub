@@ -6,11 +6,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api.v1 import admin, auth, instances, manage, public
+from app.api.v1 import admin, auth, instances, manage, public, saved
 from app.core.config import Settings
 from app.core.errors import Problem
 from app.db.database import engine_for, session_factory
-from app.services.accounts import LoginLimit
+from app.services.accounts import AttemptLimit
 
 API_PREFIX = "/api/v1"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -28,12 +28,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             engine.dispose()
 
     app = FastAPI(
-        title="VibeHub", version="0.4.0a0", lifespan=lifespan,
+        title="VibeHub", version="0.4a.1", lifespan=lifespan,
         docs_url=None, redoc_url=None, openapi_url=f"{API_PREFIX}/openapi.json",
     )
     app.state.settings = settings
     app.state.sessions = session_factory(engine)
-    app.state.login_limit = LoginLimit()
+    app.state.login_limit = AttemptLimit(8, "Too many sign-in attempts. Try again in a minute.")
+    app.state.registration_limit = AttemptLimit(5, "Too many sign-up attempts. Try again in a minute.")
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
     @app.exception_handler(Problem)
@@ -63,6 +64,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
-    for router in (public.router, auth.router, manage.router, admin.router, instances.router):
+    for router in (public.router, auth.router, manage.router, admin.router, instances.router, saved.router):
         app.include_router(router, prefix=API_PREFIX)
     return app

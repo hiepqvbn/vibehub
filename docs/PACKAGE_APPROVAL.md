@@ -45,10 +45,11 @@ archive of that exact image ID to make the original package usable again.
 The registry never pulls or builds an image. The web install request only
 selects an approved package and supplies an optional display name.
 
-Use `--catalog-slug` to show the action on an associated published catalog
-page. Approvals also appear in the operator's My Apps when the catalog entry
-is a draft or there is no entry. Keep the production catalog limited to
-reviewed listings with working links.
+Use `--catalog-slug` to link the approval to a Studio listing owned by the
+configured operator or a published catalog page. Standalone approvals
+appear under **My Apps → Add App → Install from Studio → Available
+packages**. Keep the production catalog limited to reviewed listings with
+working links.
 
 ## Review the application contract
 

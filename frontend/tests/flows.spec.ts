@@ -12,7 +12,16 @@ async function signIn(page: Page) {
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Manage applications' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Overview', exact: true })).toBeVisible()
+}
+
+async function join(page: Page, account: string) {
+  await expect(page.getByRole('heading', { name: 'Sign up', exact: true })).toBeVisible()
+  await page.getByLabel('Username').fill(account)
+  await page.getByLabel('Display name').fill(account)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByLabel('Confirm password').fill(password)
+  await page.getByRole('button', { name: 'Sign up', exact: true }).click()
 }
 
 async function publishedFixture(request: APIRequestContext, name: string) {
@@ -31,14 +40,19 @@ async function publishedFixture(request: APIRequestContext, name: string) {
   })
   expect(created.status()).toBe(201)
   const draft = await created.json()
-  const published = await request.post(`${API}/manage/apps/${draft.id}/transition`, {
-    headers: write, data: { revision: draft.revision, action: 'publish' },
+  const submitted = await request.post(`${API}/manage/apps/${draft.id}/transition`, {
+    headers: write, data: { revision: draft.revision, action: 'submit' },
+  })
+  expect(submitted.ok()).toBeTruthy()
+  const pending = await submitted.json()
+  const published = await request.post(`${API}/admin/apps/${draft.id}/transition`, {
+    headers: write, data: { revision: pending.revision, action: 'publish' },
   })
   expect(published.ok()).toBeTruthy()
   return draft.slug as string
 }
 
-test('an admin can edit a draft and publish it; a guest can find, open, share and save it', async ({ page, browser }) => {
+test('an admin publishes from review and a guest discovers, shares, and saves after joining', async ({ page, browser }) => {
   const errors: string[] = []
   const watch = (tab: Page) => {
     tab.on('pageerror', error => errors.push(error.message))
@@ -47,8 +61,11 @@ test('an admin can edit a draft and publish it; a guest can find, open, share an
   watch(page)
   await page.route(screenshotUrl, route => route.fulfill(screenshotFile))
   await signIn(page)
+  await page.getByRole('link', { name: 'Switch to Viber View' }).click()
+  await page.getByRole('link', { name: 'Studio', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'VibeHub Studio' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Inventory', exact: true })).toBeVisible()
-  await page.getByRole('link', { name: 'Add application' }).click()
+  await page.getByRole('link', { name: 'Create application' }).click()
   await page.getByLabel('App name').fill('Household Calendar')
   await page.getByLabel('Short description').fill('Plan appointments and family routines in one place.')
   await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Home & Family' })
@@ -77,7 +94,12 @@ test('an admin can edit a draft and publish it; a guest can find, open, share an
   await page.getByLabel('Version', { exact: true }).fill('1.1')
   await page.getByRole('button', { name: 'Save changes', exact: true }).first().click()
   await expect(page.getByText('Changes saved.', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Publish', exact: true }).click()
+  await page.getByRole('button', { name: 'Submit for review', exact: true }).click()
+  await expect(page.getByText('Submitted for review.', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Open Admin Console' }).click()
+  await page.getByRole('link', { name: 'Review queue' }).click()
+  await page.getByRole('link', { name: 'Household Calendar', exact: true }).click()
+  await page.getByRole('button', { name: 'Approve and publish' }).click()
   await expect(page.getByText('Application published.', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Feature app', exact: true }).click()
   await expect(page.getByText('Application featured.', { exact: true })).toBeVisible()
@@ -85,9 +107,14 @@ test('an admin can edit a draft and publish it; a guest can find, open, share an
   const guest = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })
   try {
     await guest.route(screenshotUrl, route => route.fulfill(screenshotFile))
+    await guest.route('https://calendar.example.org/', route => route.fulfill({
+      status: 200, contentType: 'text/html', body: '<h1>Public calendar</h1>',
+    }))
     const tab = await guest.newPage()
     watch(tab)
     await tab.goto('/')
+    const guestNav = tab.getByRole('navigation', { name: 'Main navigation' })
+    await expect(guestNav.getByRole('link')).toHaveText(['Home', 'Explore', 'Sign in', 'Sign up'])
     await expect(tab.getByRole('link', { name: 'Household Calendar', exact: true })).toBeVisible()
     await tab.getByRole('searchbox', { name: 'Search apps' }).fill('lich gia dinh')
     await tab.getByRole('button', { name: 'Search', exact: true }).click()
@@ -102,6 +129,12 @@ test('an admin can edit a draft and publish it; a guest can find, open, share an
     await expect(tab).toHaveURL(/\/apps\/household-calendar$/)
     await expect(tab.getByRole('link', { name: 'Open app' })).toHaveAttribute('href', 'https://calendar.example.org/')
     await expect(tab.getByRole('link', { name: 'Download' })).toHaveAttribute('href', /github\.com\/example-org\/calendar\/releases/)
+    await expect(tab.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', /github\.com\/example-org\/calendar/)
+    const [external] = await Promise.all([
+      guest.waitForEvent('page'), tab.getByRole('link', { name: 'Open app' }).click(),
+    ])
+    await expect(external.getByRole('heading', { name: 'Public calendar' })).toBeVisible()
+    await external.close()
     await expect(tab.getByRole('img', { name: 'Sample calendar screenshot' })).toBeVisible()
     await tab.getByRole('link', { name: 'Self-host', exact: true }).click()
     await expect(tab.getByText('Download the release and follow the repository setup guide.')).toBeVisible()
@@ -110,12 +143,27 @@ test('an admin can edit a draft and publish it; a guest can find, open, share an
     await tab.getByRole('button', { name: 'Copy share link' }).click()
     await expect(tab.getByRole('button', { name: 'Link copied' })).toBeVisible()
     expect(await tab.evaluate(() => navigator.clipboard.readText())).toMatch(/\/apps\/household-calendar$/)
+    await tab.getByRole('link', { name: 'Sign in to save Household Calendar' }).click()
+    await expect(tab.getByText('Sign in to save Household Calendar.', { exact: true })).toBeVisible()
+    await tab.getByRole('main').getByRole('link', { name: 'Sign up' }).click()
+    await join(tab, 'calendar-viber')
+    await expect(tab).toHaveURL(/\/apps\/household-calendar$/)
+    await expect(guestNav.getByRole('link')).toHaveText(['Home', 'Explore', 'My Apps', 'Saved', 'Studio', 'Account'])
     await tab.getByRole('button', { name: 'Save Household Calendar' }).click()
+    await expect(tab.getByRole('button', { name: 'Remove Household Calendar from saved apps' })).toBeVisible()
     await tab.reload()
     await expect(tab.getByRole('button', { name: 'Remove Household Calendar from saved apps' })).toHaveAttribute('aria-pressed', 'true')
     await tab.getByRole('link', { name: 'Saved', exact: true }).click()
     await expect(tab.getByRole('link', { name: 'Household Calendar', exact: true })).toBeVisible()
-    await expect(tab.getByRole('link', { name: 'Sign in', exact: true }).first()).toBeVisible()
+    await tab.getByRole('button', { name: 'Remove Household Calendar from saved apps' }).click()
+    await expect(tab.getByRole('heading', { name: 'Save something for later' })).toBeVisible()
+    await tab.evaluate(() => localStorage.setItem('vibehub.saved.v1', JSON.stringify(['household-calendar', 'missing'])))
+    await tab.reload()
+    await expect(tab.getByRole('heading', { name: 'Save something for later' })).toBeVisible()
+    await tab.getByRole('button', { name: 'Import browser bookmarks' }).click()
+    await expect(tab.getByRole('link', { name: 'Household Calendar', exact: true })).toBeVisible()
+    await expect(tab.getByRole('button', { name: 'Import browser bookmarks' })).toHaveCount(0)
+    expect(await tab.evaluate(() => localStorage.getItem('vibehub.saved.v1'))).toBeNull()
   } finally {
     await guest.close()
   }
@@ -124,13 +172,14 @@ test('an admin can edit a draft and publish it; a guest can find, open, share an
 
 test('public pages stay within the viewport at iPhone, tablet, and desktop widths', async ({ page, request }) => {
   const slug = await publishedFixture(request, 'Weekly Errands')
-  for (const width of [375, 390, 768, 1440]) {
+  for (const width of [320, 375, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 850 })
     for (const [path, heading] of [
       ['/', 'Find an app that fits your life.'],
       ['/explore', 'Explore apps'],
       [`/apps/${slug}`, 'Weekly Errands'],
-      ['/saved', 'Saved apps'],
+      ['/saved', 'Sign in to continue'],
+      ['/sign-up', 'Sign up'],
     ]) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
@@ -141,24 +190,34 @@ test('public pages stay within the viewport at iPhone, tablet, and desktop width
   }
 })
 
-test('admin can add categories and invite or disable regular test users', async ({ page }) => {
+test('admin can manage categories, Vibers, and read operational settings', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Categories', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('Pets')
   await page.getByLabel('Short description').fill('Care and routines for pets')
   await page.getByRole('button', { name: 'Add category' }).click()
   await expect(page.getByRole('button', { name: 'Edit Pets' })).toBeVisible()
-  await page.getByRole('link', { name: 'Account access' }).click()
+  await page.getByRole('link', { name: 'Vibers', exact: true }).click()
   await page.getByLabel('Display name').fill('Trusted Test User')
   await page.getByLabel('Username').fill('trusted-test')
   await expect(page.getByLabel('Initial password')).toHaveAttribute('minlength', '1')
   await page.getByLabel('Initial password').fill('x')
-  await expect(page.getByRole('combobox', { name: 'Role' })).toHaveValue('user')
+  await expect(page.getByRole('combobox', { name: 'Role', exact: true })).toHaveValue('user')
   await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByRole('button', { name: 'Disable access' })).toBeVisible()
-  await page.getByRole('button', { name: 'Disable access' }).click()
+  const row = page.getByRole('listitem').filter({ hasText: '@trusted-test' })
+  await row.getByRole('button', { name: 'Disable access' }).click()
   await expect(page.getByText('Account access disabled.', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Enable access' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Enable access' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: '@browser-admin' }).getByRole('button', { name: 'Disable access' })).toBeDisabled()
+  const adminNav = page.getByRole('navigation', { name: 'Admin sections' })
+  await page.setViewportSize({ width: 390, height: 850 })
+  for (const label of ['Packages', 'Infrastructure', 'Settings']) {
+    await adminNav.getByRole('link', { name: label, exact: true }).click()
+    await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible()
+    await assertFits(page)
+  }
+  await expect(page.getByText('Self-registration', { exact: true })).toBeVisible()
+  await expect(page.getByText('Loopback only', { exact: true })).toBeVisible()
 })
 
 test('My Apps connects, launches and manages private shortcuts on desktop and mobile', async ({ page, context, request, browser }) => {
@@ -179,6 +238,9 @@ test('My Apps connects, launches and manages private shortcuts on desktop and mo
 
   await page.setViewportSize({ width: 390, height: 850 })
   await page.getByRole('link', { name: 'Add App', exact: true }).click()
+  await expect(page.getByRole('link', { name: /Browse applications/ })).toHaveAttribute('href', '/explore')
+  await expect(page.getByRole('link', { name: /Install from Studio/ })).toHaveAttribute('href', '/my-apps/install-from-studio')
+  await page.getByRole('link', { name: /Add shortcut/ }).click()
   await page.getByLabel('App name', { exact: true }).fill('Personal Library')
   await page.getByLabel('App URL', { exact: true }).fill('http://localhost:9180')
   await expect(page.getByText('Localhost and loopback addresses refer to the device opening the link.')).toBeVisible()
@@ -213,7 +275,7 @@ test('My Apps connects, launches and manages private shortcuts on desktop and mo
   await expect(page.getByRole('heading', { name: 'Family Library' })).toBeVisible()
 
   await page.goto(`/apps/${slug}`)
-  await page.getByRole('link', { name: 'Add to My Apps' }).click()
+  await page.getByRole('link', { name: 'Add shortcut', exact: true }).click()
   await expect(page.getByLabel('App name')).toHaveValue('Catalog Shortcut Test')
   await expect(page.getByLabel('App URL')).toHaveValue('')
   await page.getByRole('button', { name: 'Use public website' }).click()
@@ -238,7 +300,7 @@ test('My Apps connects, launches and manages private shortcuts on desktop and mo
     await second.getByLabel('Username').fill('launcher-user')
     await second.getByLabel('Password', { exact: true }).fill(password)
     await second.getByRole('button', { name: 'Sign in', exact: true }).click()
-    await expect(second.getByRole('heading', { name: 'Connect your first app' })).toBeVisible()
+    await expect(second.getByRole('heading', { name: 'Add your first app' })).toBeVisible()
   } finally {
     await other.close()
   }
@@ -246,7 +308,7 @@ test('My Apps connects, launches and manages private shortcuts on desktop and mo
   await expect(page.getByRole('button', { name: 'Pin Family Library', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Actions for Family Library' }).click()
   page.once('dialog', async dialog => {
-    expect(dialog.message()).toContain('only removes the shortcut')
+    expect(dialog.message()).toContain('Remove this shortcut')
     await dialog.accept()
   })
   await page.getByRole('button', { name: 'Remove from My Apps' }).click()
@@ -262,9 +324,70 @@ test('My Apps connects, launches and manages private shortcuts on desktop and mo
   await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(page).toHaveURL(/\/my-apps$/)
+  await page.request.patch(`${API}/auth/me`, { headers: write, data: { start_in_my_apps: false } })
   expect(errors).toEqual([])
 })
 
 async function assertFits(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 }
+
+test('a Viber can import a private draft and receive review feedback through Studio', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 390, height: 850 })
+  await page.goto('/studio/apps/new')
+  await page.getByRole('main').getByRole('link', { name: 'Sign up' }).click()
+  await join(page, 'studio-viber')
+  await expect(page).toHaveURL(/\/studio\/apps\/new$/)
+  await page.getByText('Import listing metadata', { exact: true }).click()
+  await page.getByLabel('Listing metadata (JSON)').fill(JSON.stringify({
+    name: 'Private Study Notes', links: { repository: 'https://github.com/example-org/notes' },
+  }))
+  await page.getByRole('button', { name: 'Import as private draft' }).click()
+  await expect(page.getByRole('heading', { name: 'Private Study Notes' })).toBeVisible()
+  const draftUrl = page.url()
+  const appId = new URL(draftUrl).pathname.split('/').at(-1)
+  await expect(page.getByLabel('License', { exact: true })).toHaveValue('')
+  await expect(page.getByLabel('GitHub repository URL')).toHaveValue('https://github.com/example-org/notes')
+  await assertFits(page)
+  await page.goto('/admin')
+  await expect(page.getByRole('heading', { name: 'Admin access required' })).toBeVisible()
+  await page.goto(draftUrl)
+
+  const staff = await browser.newContext()
+  try {
+    const administrator = await staff.newPage()
+    await signIn(administrator)
+    expect((await administrator.request.get(`${API}/admin/apps/${appId}`)).status()).toBe(404)
+    await administrator.getByRole('link', { name: 'Switch to Viber View' }).click()
+    await administrator.getByRole('link', { name: 'Studio', exact: true }).click()
+    await expect(administrator.getByRole('link', { name: 'Private Study Notes', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Submit for review' })).toBeVisible()
+    await page.getByRole('button', { name: 'Submit for review' }).click()
+    await expect(page.getByRole('alert')).toContainText('Complete the following')
+
+    await page.getByLabel('Short description').fill('Write study notes and review them later.')
+    await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption({ label: 'Learning' })
+    await page.getByLabel('Overview').fill('A simple notebook for study sessions.')
+    await page.getByLabel('What problem does it solve?').fill('Keep study notes together.')
+    await page.getByRole('checkbox', { name: 'Web', exact: true }).check()
+    await page.getByLabel('Live app URL').fill('https://notes.example.org')
+    await page.getByLabel('Data storage & privacy').fill('Notes stay in browser storage.')
+    await page.getByLabel('Version', { exact: true }).fill('1.0')
+    await page.getByLabel('License', { exact: true }).fill('MIT')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await page.getByRole('button', { name: 'Submit for review' }).click()
+    await expect(page.getByText('Submitted for review.', { exact: true })).toBeVisible()
+    await administrator.getByRole('link', { name: 'Open Admin Console' }).click()
+    await administrator.getByRole('link', { name: 'Review queue' }).click()
+    await administrator.getByRole('link', { name: 'Private Study Notes', exact: true }).click()
+    await administrator.getByRole('button', { name: 'Reject', exact: true }).click()
+    await administrator.getByLabel('Review feedback').fill('Please verify the setup guide link.')
+    await administrator.getByRole('button', { name: 'Reject submission' }).click()
+    await expect(administrator.getByText('Submission rejected.', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(page.getByText('Please verify the setup guide link.')).toBeVisible()
+    expect((await page.request.get(`${API}/apps/private-study-notes`)).status()).toBe(404)
+  } finally {
+    await staff.close()
+  }
+})

@@ -56,7 +56,7 @@ def detail_fields(app: Application) -> dict:
 def metadata(db: Session, demo: bool) -> CatalogView:
     tags: dict[str, str] = {}
     for app_tags in db.scalars(
-        select(Application.tags).where(Application.status == "published").order_by(Application.id),
+        select(Application.tags).where(repo.is_published()).order_by(Application.id),
     ):
         for tag in app_tags:
             tags.setdefault(folded(tag), tag)

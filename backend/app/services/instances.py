@@ -22,22 +22,35 @@ def require_instance(db: Session, actor: User, instance_id: int) -> AppInstance:
     return instance
 
 
-def catalog_icon(instance: AppInstance) -> dict:
+def visible_listing(instance: AppInstance) -> Application | None:
     app = instance.application
-    if instance.icon == "catalog" and app is not None and app.status == "published":
-        return {"catalog_icon_url": app.icon_url, "catalog_icon": app.category.icon}
-    return {}
+    if app is not None and (app.creator_id == instance.owner_id or app.status == "published"):
+        return app
+    return None
+
+
+def listing_fields(instance: AppInstance) -> dict:
+    app = visible_listing(instance)
+    if app is None:
+        return {}
+    show_icon = instance.icon == "catalog" and (app.status == "published" or instance.runtime_type == "managed_container")
+    return {
+        "application_name": app.name,
+        "catalog_icon_url": app.icon_url if show_icon else None,
+        "catalog_icon": app.category.icon if show_icon and app.category else None,
+    }
 
 
 def detail(instance: AppInstance) -> InstanceDetail:
+    app = visible_listing(instance)
     return InstanceDetail.model_validate(instance).model_copy(update={
-        **catalog_icon(instance),
-        "application_slug": instance.application.slug if instance.application is not None else None,
+        **listing_fields(instance),
+        "application_slug": app.slug if app is not None else None,
     })
 
 
 def card(instance: AppInstance) -> InstanceCard:
-    return InstanceCard.model_validate(instance).model_copy(update=catalog_icon(instance))
+    return InstanceCard.model_validate(instance).model_copy(update=listing_fields(instance))
 
 
 def list_mine(db: Session, actor: User) -> list[AppInstance]:
@@ -55,7 +68,8 @@ def save(db: Session, actor: User, payload: InstanceInput, instance: AppInstance
     else:
         instance = AppInstance(owner_id=actor.id)
         db.add(instance)
-    current_slug = instance.application.slug if instance.application is not None else None
+    current_listing = visible_listing(instance)
+    current_slug = current_listing.slug if current_listing is not None else None
     if payload.application_slug != current_slug:
         app = None
         if payload.application_slug is not None:
@@ -71,8 +85,15 @@ def save(db: Session, actor: User, payload: InstanceInput, instance: AppInstance
 
 
 def pin(db: Session, instance: AppInstance, is_pinned: bool) -> InstanceCard:
-    require_external(instance)
     instance.is_pinned = is_pinned
+    repo.commit(db)
+    return card(instance)
+
+
+def rename_installation(db: Session, instance: AppInstance, name: str) -> InstanceCard:
+    if instance.runtime_type != "managed_container":
+        raise Problem(409, "Edit the shortcut to change its name.")
+    instance.display_name = name
     repo.commit(db)
     return card(instance)
 

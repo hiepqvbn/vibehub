@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import Select, and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
@@ -40,19 +40,31 @@ def require_category(db: Session, category_id: int) -> Category:
     return category
 
 
+def is_published():
+    return and_(Application.status == "published", Application.visibility == "catalog")
+
+
 def published_apps():
-    return select(Application).where(Application.status == "published")
+    return select(Application).where(is_published())
 
 
-def managed_apps(actor: User):
-    statement = select(Application)
-    if actor.role != "admin":
-        statement = statement.where(Application.creator_id == actor.id)
-    return statement
+def studio_apps(actor: User):
+    return select(Application).where(Application.creator_id == actor.id)
 
 
-def require_managed_app(db: Session, actor: User, app_id: int) -> Application:
-    app = db.scalar(managed_apps(actor).where(Application.id == app_id))
+def moderation_apps():
+    return select(Application).where(Application.visibility == "catalog")
+
+
+def installable_listings(actor: User):
+    return select(Application).where(or_(
+        is_published(),
+        and_(Application.creator_id == actor.id, Application.status != "archived"),
+    ))
+
+
+def require_listing(db: Session, scope: Select[tuple[Application]], app_id: int) -> Application:
+    app = db.scalar(scope.where(Application.id == app_id))
     if app is None:
         raise Problem(404, "Application not found.")
     return app

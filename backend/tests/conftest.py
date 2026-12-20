@@ -92,10 +92,23 @@ def add(client, listing):
     return response.json()
 
 
-def transition(client, app, action, note=""):
+def transition(client, app, action):
     response = client.post(
         f"/api/v1/manage/apps/{app['id']}/transition",
+        json={"action": action, "revision": app["revision"]},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def moderate(client, app, action, note=""):
+    response = client.post(
+        f"/api/v1/admin/apps/{app['id']}/transition",
         json={"action": action, "revision": app["revision"], "note": note},
     )
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def publish(client, app):
+    return moderate(client, transition(client, app, "submit"), "publish")

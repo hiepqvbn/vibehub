@@ -1,4 +1,4 @@
-import type { AppStatus, IconKey, InstanceColor, InstanceIcon, Method, Platform, RuntimeState, Transition } from './api/contracts'
+import type { AppStatus, IconKey, InstanceColor, InstanceIcon, Method, Platform, Role, RuntimeState, Transition } from './api/contracts'
 
 export const searchPlaceholder = 'What do you need help with?'
 
@@ -15,7 +15,15 @@ export const statuses: Record<AppStatus, string> = {
 }
 
 export const transitions: Record<Transition, string> = {
-  submit: 'Submit for review', publish: 'Publish', reject: 'Reject', archive: 'Archive', restore: 'Restore draft',
+  submit: 'Submit for review', withdraw: 'Withdraw submission', publish: 'Approve and publish', reject: 'Reject',
+  archive: 'Archive', restore: 'Restore draft',
+}
+
+export const roleLabels: Record<Role, string> = { user: 'Viber', admin: 'Admin' }
+
+export const navigation = {
+  home: 'Home', explore: 'Explore', myApps: 'My Apps', saved: 'Saved', studio: 'Studio', account: 'Account',
+  signIn: 'Sign in', signUp: 'Sign up', openAdmin: 'Open Admin Console', switchView: 'Switch to Viber View',
 }
 
 export const categoryIcons: Record<IconKey, string> = {
@@ -38,8 +46,9 @@ export const runtimeStates: Record<RuntimeState, string> = {
 }
 
 export const localInstallations = {
-  title: 'Install on this Mac',
+  title: 'Available packages',
   install: 'Install',
+  installAnother: 'Install another copy',
   refresh: 'Refresh status',
   noLogin: 'This app has no sign-in. Other users or processes on this Mac may be able to open it.',
 }

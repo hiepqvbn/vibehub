@@ -6,7 +6,7 @@ from urllib.parse import unquote_plus
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, UUID4
 
 from app.schemas import Icon, Input, Slug, http_url
-from runtime_agent.protocol import PackageSummary, RuntimeView
+from runtime_agent.protocol import Availability, PackageSummary, RuntimeView
 
 InstanceIcon = Literal["initials", "catalog", "box", "heart", "wallet", "photos", "video", "tools"]
 InstanceColor = Literal["indigo", "blue", "mint", "rose", "amber", "slate"]
@@ -44,22 +44,21 @@ class PinInput(Input):
     is_pinned: bool
 
 
+class InstanceName(Input):
+    display_name: str = Field(min_length=1, max_length=90)
+
+
 class InstallInput(Input):
     package_id: UUID4
     install_key: UUID4
     display_name: str | None = Field(default=None, max_length=90)
 
 
-class InstallOptions(BaseModel):
-    enabled: bool = False
-    reason: str | None = None
-    packages: list[PackageSummary] = Field(default_factory=list)
-
-
 class InstanceCard(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
     display_name: str
+    application_name: str | None = None
     description: str | None
     location_label: str | None
     icon: InstanceIcon
@@ -78,6 +77,15 @@ class InstanceDetail(InstanceCard):
     launch_url: str | None
     application_slug: str | None = None
     updated_at: datetime
+
+
+class InstallOptions(BaseModel):
+    enabled: bool = False
+    reason: str | None = None
+    availability: Availability | None = None
+    approved_packages: int | None = None
+    packages: list[PackageSummary] = Field(default_factory=list)
+    instances: list[InstanceCard] = Field(default_factory=list)
 
 
 class LaunchDestination(BaseModel):

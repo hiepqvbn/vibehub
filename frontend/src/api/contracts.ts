@@ -1,11 +1,13 @@
-export type InvitedRole = 'user' | 'creator'
-export type Role = 'admin' | InvitedRole
+export type Role = 'admin' | 'user'
 export type IconKey = 'home' | 'wallet' | 'checklist' | 'heart' | 'book' | 'palette' | 'tools'
 export type Platform = 'web' | 'ios' | 'android' | 'macos' | 'windows' | 'linux'
 export type Method = 'browser' | 'download' | 'self_host'
 export type Sort = 'recent' | 'name'
 export type AppStatus = 'draft' | 'pending_review' | 'published' | 'rejected' | 'archived'
-export type Transition = 'submit' | 'publish' | 'reject' | 'archive' | 'restore'
+export type StudioAction = 'submit' | 'withdraw' | 'archive' | 'restore'
+export type ModerationAction = 'publish' | 'reject' | 'archive'
+export type Transition = StudioAction | ModerationAction
+export type Visibility = 'private' | 'catalog'
 export type LinkType = 'live' | 'download' | 'repository' | 'documentation' | 'self_host'
 
 export interface Account {
@@ -24,6 +26,19 @@ export interface AccountInput {
 
 export interface SessionAccount extends Account {
   start_in_my_apps: boolean
+}
+
+export interface RegistrationPolicy {
+  enabled: boolean
+  minimum_length: number
+}
+
+export interface AdminSettings {
+  profile: 'local' | 'demo'
+  registration_enabled: boolean
+  minimum_length: number
+  session_hours: number
+  lan_enabled: boolean
 }
 
 export type InstanceIcon = 'initials' | 'catalog' | 'box' | 'heart' | 'wallet' | 'photos' | 'video' | 'tools'
@@ -54,7 +69,31 @@ export interface ApprovedPackage {
 export interface InstallOptions {
   enabled: boolean
   reason: string | null
+  availability: RuntimeAvailability | null
+  approved_packages: number | null
   packages: ApprovedPackage[]
+  instances: InstanceCardData[]
+}
+
+export type InstallTarget = { slug: string; listingId?: never } | { listingId: number; slug?: never }
+
+export interface RuntimeAvailability {
+  available: boolean
+  reason: string | null
+  architecture: string | null
+}
+
+export interface Infrastructure {
+  managed_instances: number
+  runtime: RuntimeAvailability | null
+  runtime_reason: string | null
+}
+
+export interface AdminOverview extends Infrastructure {
+  accounts: number
+  published_apps: number
+  pending_submissions: number
+  approved_packages: number | null
 }
 
 export interface InstallInput {
@@ -83,6 +122,7 @@ export interface InstanceInput {
 export interface InstanceCardData {
   id: number
   display_name: string
+  application_name: string | null
   description: string | null
   location_label: string | null
   icon: InstanceIcon
@@ -126,12 +166,12 @@ export interface Screenshot {
   alt: string
 }
 
-export interface AppCardData {
+export interface ListingCardData {
   slug: string
   name: string
   short_description: string
   creator: string
-  category: Category
+  category: Category | null
   icon_url: string | null
   tags: string[]
   platforms: Platform[]
@@ -141,7 +181,11 @@ export interface AppCardData {
   updated_at: string
 }
 
-export interface AppDetailData extends AppCardData {
+export interface AppCardData extends ListingCardData {
+  category: Category
+}
+
+export interface ListingData extends ListingCardData {
   description: string
   problem_statement: string
   features: string[]
@@ -151,17 +195,23 @@ export interface AppDetailData extends AppCardData {
   license: string
   privacy_information: string
   installation_guide: string
+}
+
+export interface AppDetailData extends ListingData {
+  category: Category
   related: AppCardData[]
 }
 
-export interface ManagedCardData extends AppCardData {
+export interface ManagedCardData extends ListingCardData {
   id: number
   status: AppStatus
+  visibility: Visibility
 }
 
-export interface ManagedApp extends AppDetailData {
+export interface ManagedApp extends ListingData {
   id: number
   status: AppStatus
+  visibility: Visibility
   revision: number
   keywords: string[]
   review_note: string
@@ -170,7 +220,7 @@ export interface ManagedApp extends AppDetailData {
 export interface AppInput {
   name: string
   short_description: string
-  category_id: number
+  category_id: number | null
   description: string
   problem_statement: string
   icon_url: string | null

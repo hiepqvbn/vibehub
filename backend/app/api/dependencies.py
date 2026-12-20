@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import Problem
 from app.models import User
 from app.services.accounts import authenticated_user
+from app.services.managed import Access
 
 
 def database(request: Request) -> Iterator[Session]:
@@ -34,15 +35,6 @@ def require_actor(user: CurrentUser) -> User:
 Actor = Annotated[User, Depends(require_actor)]
 
 
-def require_publisher(user: Actor) -> User:
-    if user.role not in {"creator", "admin"}:
-        raise Problem(403, "Creator access is required.")
-    return user
-
-
-Publisher = Annotated[User, Depends(require_publisher)]
-
-
 def require_admin(user: Actor) -> User:
     if user.role != "admin":
         raise Problem(403, "Administrator access is required.")
@@ -50,3 +42,13 @@ def require_admin(user: Actor) -> User:
 
 
 Admin = Annotated[User, Depends(require_admin)]
+
+
+def local_access(request: Request, actor: Actor) -> Access:
+    return Access(
+        request.app.state.settings, actor.username, request.url.hostname or "",
+        request.client.host if request.client else "",
+    )
+
+
+RuntimeAccess = Annotated[Access, Depends(local_access)]

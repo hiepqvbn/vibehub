@@ -1,12 +1,13 @@
 import { Pencil, Plus, Trash2, UserRoundPlus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api/client'
-import type { Account, Category, IconKey, InvitedRole } from '../../api/contracts'
+import type { Account, Category, IconKey, Role } from '../../api/contracts'
 import { EmptyState, ErrorState, Loading, Notice, PageIntro } from '../../components/Interface'
-import { categoryIcons } from '../../copy'
+import { categoryIcons, roleLabels } from '../../copy'
 import { usePageTitle, useResource } from '../../utils/resources'
 import { CategoryGlyph } from '../catalog/AppCard'
 import { useCatalog } from '../catalog/CatalogContext'
+import { useAuth } from '../auth/AuthContext'
 
 export function CategoriesAdmin() {
   usePageTitle('Categories')
@@ -104,7 +105,8 @@ export function CategoriesAdmin() {
 }
 
 export function AccountsAdmin() {
-  usePageTitle('Account access')
+  usePageTitle('Vibers')
+  const auth = useAuth()
   const accounts = useResource(api.accounts)
   const policy = useResource(api.accountPolicy)
   const [busy, setBusy] = useState(false)
@@ -117,6 +119,7 @@ export function AccountsAdmin() {
     setMessage('')
     try {
       const updated = await call()
+      if (updated.id === auth.account?.id) await auth.reloadAccount()
       accounts.retry()
       setMessage(success(updated))
       return true
@@ -132,16 +135,18 @@ export function AccountsAdmin() {
     event.preventDefault()
     const form = event.currentTarget
     const values = new FormData(form)
-    const success = await change(() => api.inviteAccount({
+    const success = await change(() => api.createAccount({
       username: String(values.get('username')), display_name: String(values.get('display_name')),
-      password: String(values.get('password')), role: String(values.get('role')) as InvitedRole,
+      password: String(values.get('password')), role: String(values.get('role')) as Role,
     }), account => `Account created for ${account.display_name}.`)
     if (success) form.reset()
   }
 
+  const lastAdmin = accounts.data?.filter(account => account.role === 'admin' && account.is_active)
+  const protectedAdmin = lastAdmin?.length === 1 ? lastAdmin[0].id : undefined
   return (
     <>
-      <PageIntro title="Account access" description="Invite people to use My Apps or publish catalog listings." />
+      <PageIntro title="Vibers" description="Manage accounts, roles, and sign-in access." />
       <Notice error={error}>{message}</Notice>
       <div className="admin-columns">
         <div>
@@ -149,12 +154,23 @@ export function AccountsAdmin() {
           {accounts.error && <ErrorState error={accounts.error} retry={accounts.retry} />}
           {accounts.data && (accounts.data.length ? <ul className="listing-list">
             {accounts.data.map(account => (
-              <li className="admin-row" key={account.id}>
+              <li className="admin-row account-row" key={account.id}>
                 <div className="listing-label">
                   <strong>{account.display_name}</strong>
-                  <p>@{account.username} · {account.role === 'creator' ? 'Creator' : 'User'} · {account.is_active ? 'Active' : 'Access disabled'}</p>
+                  <p>@{account.username} · {account.is_active ? 'Active' : 'Access disabled'}</p>
                 </div>
-                <button className="button secondary compact" type="button" disabled={busy}
+                <select value={account.role} aria-label={`Role for ${account.username}`}
+                  disabled={busy || account.id === protectedAdmin}
+                  onChange={event => {
+                    const role = event.currentTarget.value as Role
+                    if (window.confirm(`Change @${account.username} to ${roleLabels[role]}?`)) {
+                      void change(() => api.setRole(account.id, role), () => 'Role updated.')
+                    }
+                  }}>
+                  <option value="user">{roleLabels.user}</option>
+                  <option value="admin">{roleLabels.admin}</option>
+                </select>
+                <button className="button secondary compact" type="button" disabled={busy || account.id === protectedAdmin}
                   onClick={() => change(
                     () => api.setAccess(account.id, !account.is_active),
                     updated => updated.is_active ? 'Account access enabled.' : 'Account access disabled.',
@@ -162,10 +178,11 @@ export function AccountsAdmin() {
                 >{account.is_active ? 'Disable access' : 'Enable access'}</button>
               </li>
             ))}
-          </ul> : <EmptyState icon={UserRoundPlus} title="No invited accounts yet" description="Use the form to add a trusted user or creator." />)}
+          </ul> : <EmptyState icon={UserRoundPlus} title="No accounts yet" description="Create an account to grant access." />)}
+          <p className="connection-hint account-reset">To reset a password and revoke existing sessions, run <code>make reset-password</code> on this Mac.</p>
         </div>
         <form className="editor-panel form-stack" onSubmit={invite}>
-          <h2>Invite account</h2>
+          <h2>Create account</h2>
           <label className="field"><span>Display name</span><input name="display_name" required maxLength={80} /></label>
           <label className="field"><span>Username</span><input
             name="username" required minLength={3} maxLength={40} autoComplete="off" autoCapitalize="none" spellCheck={false}
@@ -176,8 +193,8 @@ export function AccountsAdmin() {
           </label>
           <label className="field"><span>Role</span>
             <select name="role" defaultValue="user">
-              <option value="user">User</option>
-              <option value="creator">Creator</option>
+              <option value="user">{roleLabels.user}</option>
+              <option value="admin">{roleLabels.admin}</option>
             </select>
           </label>
           {policy.error && <ErrorState error={policy.error} retry={policy.retry} />}

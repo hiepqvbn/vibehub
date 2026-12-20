@@ -26,7 +26,7 @@ function readListing(form: FormData): AppInput {
     .filter(item => item.url || item.alt)
   return {
     name: text(form, 'name'), short_description: text(form, 'short_description'),
-    category_id: Number(form.get('category_id')), description: text(form, 'description'),
+    category_id: Number(form.get('category_id')) || null, description: text(form, 'description'),
     problem_statement: text(form, 'problem_statement'), icon_url: text(form, 'icon_url') || null,
     version: text(form, 'version'), license: text(form, 'license'),
     privacy_information: text(form, 'privacy_information'), installation_guide: text(form, 'installation_guide'),
@@ -88,13 +88,13 @@ export function ListingForm({ app, categories, busy, onSave, onChange }: {
             <label className="field"><span>App name</span><input name="name" autoComplete="off" required maxLength={90} defaultValue={app?.name} /></label>
             <label className="field">
               <span>Short description</span>
-              <input name="short_description" required maxLength={180} defaultValue={app?.short_description} />
+              <input name="short_description" maxLength={180} defaultValue={app?.short_description} />
               <small>Describe what the app helps someone do.</small>
             </label>
             <label className="field">
               <span>Category</span>
-              <select name="category_id" defaultValue={app?.category.id ?? ''} required>
-                <option value="" disabled>Choose a category</option>
+              <select name="category_id" defaultValue={app?.category?.id ?? ''}>
+                <option value="">Choose a category</option>
                 {categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}
               </select>
             </label>
@@ -159,7 +159,6 @@ export function ListingForm({ app, categories, busy, onSave, onChange }: {
           </div>
         </section>
       </fieldset>
-      <button className="button primary" type="submit" disabled={busy}>{busy ? 'Saving…' : app ? 'Save changes' : 'Save draft'}</button>
     </form>
   )
 }

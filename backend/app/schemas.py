@@ -10,14 +10,15 @@ from pydantic import (
 
 from app.core.text import folded
 
-InvitedRole = Literal["user", "creator"]
-Role = Literal["admin", "creator", "user"]
+Role = Literal["admin", "user"]
 Status = Literal["draft", "pending_review", "published", "rejected", "archived"]
+Visibility = Literal["private", "catalog"]
 Icon = Literal["home", "wallet", "checklist", "heart", "book", "palette", "tools"]
 Platform = Literal["web", "ios", "android", "macos", "windows", "linux"]
 Method = Literal["browser", "download", "self_host"]
 Sort = Literal["recent", "name"]
-Action = Literal["submit", "publish", "reject", "archive", "restore"]
+StudioAction = Literal["submit", "withdraw", "archive", "restore"]
+ModerationAction = Literal["publish", "reject", "archive"]
 
 
 def http_url(value: str) -> HttpUrl:
@@ -88,12 +89,34 @@ class AccountView(BaseModel):
     is_active: bool
 
 
-class InviteAccountInput(AccountInput):
-    role: InvitedRole
+class CreateAccountInput(AccountInput):
+    role: Role = "user"
+
+
+class RegisterInput(AccountInput):
+    confirm_password: NewPassword
+
+    @field_validator("confirm_password")
+    @classmethod
+    def passwords_match(cls, value, info):
+        if "password" in info.data and value != info.data["password"]:
+            raise ValueError("Passwords must match.")
+        return value
 
 
 class PasswordPolicy(BaseModel):
     minimum_length: int
+
+
+class RegistrationPolicy(PasswordPolicy):
+    enabled: bool
+
+
+class AdminSettings(PasswordPolicy):
+    profile: Literal["local", "demo"]
+    registration_enabled: bool
+    session_hours: int
+    lan_enabled: bool
 
 
 class SessionAccount(AccountView):
@@ -106,6 +129,10 @@ class AccountPreferences(Input):
 
 class AccessInput(Input):
     is_active: bool
+
+
+class RoleInput(Input):
+    role: Role
 
 
 class CategoryInput(Input):
@@ -160,8 +187,8 @@ class Screenshot(Input):
 
 class AppInput(Input):
     name: str = Field(min_length=1, max_length=90)
-    short_description: str = Field(min_length=1, max_length=180)
-    category_id: int = Field(gt=0)
+    short_description: str = Field(default="", max_length=180)
+    category_id: int | None = Field(default=None, gt=0)
     description: str = Field(default="", max_length=6000)
     problem_statement: str = Field(default="", max_length=2000)
     icon_url: PublicUrl | None = None
@@ -190,7 +217,12 @@ class AppUpdate(AppInput):
 
 
 class Transition(Input):
-    action: Action
+    action: StudioAction
+    revision: int = Field(ge=1)
+
+
+class ModerationTransition(Input):
+    action: ModerationAction
     revision: int = Field(ge=1)
     note: str = Field(default="", max_length=1500)
 
@@ -200,12 +232,12 @@ class FeatureInput(Input):
     revision: int = Field(ge=1)
 
 
-class AppCard(BaseModel):
+class ListingCard(BaseModel):
     slug: str
     name: str
     short_description: str
     creator: str
-    category: CategoryView
+    category: CategoryView | None
     icon_url: str | None
     tags: list[str]
     platforms: list[Platform]
@@ -215,7 +247,11 @@ class AppCard(BaseModel):
     updated_at: datetime
 
 
-class AppDetail(AppCard):
+class AppCard(ListingCard):
+    category: CategoryView
+
+
+class ListingDetail(ListingCard):
     description: str
     problem_statement: str
     features: list[str]
@@ -225,17 +261,23 @@ class AppDetail(AppCard):
     license: str
     privacy_information: str
     installation_guide: str
+
+
+class AppDetail(ListingDetail):
+    category: CategoryView
     related: list[AppCard] = Field(default_factory=list)
 
 
-class ManagedCard(AppCard):
+class ManagedCard(ListingCard):
     id: int
     status: Status
+    visibility: Visibility
 
 
-class ManagedApp(AppDetail):
+class ManagedApp(ListingDetail):
     id: int
     status: Status
+    visibility: Visibility
     revision: int
     keywords: list[str]
     review_note: str
@@ -265,3 +307,13 @@ class AppPage(BaseModel):
     total: int
     page: int
     size: int
+
+
+class BookmarkImport(Input):
+    account_id: int = Field(gt=0)
+    slugs: list[Slug] = Field(max_length=200)
+
+
+class BookmarkImportResult(BaseModel):
+    imported: int
+    available: int

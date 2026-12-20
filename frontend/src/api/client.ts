@@ -1,7 +1,8 @@
 import type {
-  Account, AccountInput, AppDetailData, AppInput, AppPage, Catalog, Category,
-  CategoryInput, InstallInput, InstallOptions, InstanceCardData, InstanceDetail, InstanceInput,
-  InvitedRole, LifecycleAction, ManagedApp, ManagedCardData, RuntimeUsage, SessionAccount, Transition,
+  Account, AccountInput, AdminOverview, AdminSettings, AppCardData, AppDetailData, AppInput, AppPage, Catalog, Category,
+  CategoryInput, Infrastructure, InstallInput, InstallOptions, InstallTarget, InstanceCardData, InstanceDetail, InstanceInput,
+  LifecycleAction, ManagedApp, ManagedCardData, ModerationAction, RegistrationPolicy, Role, RuntimeUsage,
+  SessionAccount, StudioAction,
 } from './contracts'
 
 const API = '/api/v1'
@@ -54,6 +55,10 @@ export const api = {
   apps: (query: URLSearchParams, signal?: AbortSignal) => request<AppPage>(`/apps?${query}`, { signal }),
   app: (slug: string, signal?: AbortSignal) => request<AppDetailData>(`/apps/${encodeURIComponent(slug)}`, { signal }),
   me: (signal?: AbortSignal) => request<SessionAccount | null>('/auth/me', { signal }),
+  registration: (signal?: AbortSignal) => request<RegistrationPolicy>('/auth/registration', { signal }),
+  register: (body: AccountInput & { confirm_password: string }) => request<SessionAccount>('/auth/register', {
+    method: 'POST', body,
+  }),
   login: (username: string, password: string) => request<SessionAccount>('/auth/login', {
     method: 'POST', body: { username, password },
   }),
@@ -62,7 +67,12 @@ export const api = {
     method: 'PATCH', body: { start_in_my_apps },
   }),
   myApps: (signal?: AbortSignal) => request<InstanceCardData[]>('/me/apps', { signal }),
-  installOptions: (signal?: AbortSignal) => request<InstallOptions>('/me/apps/packages', { signal }),
+  installOptions: (signal?: AbortSignal, target?: InstallTarget) => {
+    const query = new URLSearchParams()
+    if (target?.slug !== undefined) query.set('application_slug', target.slug)
+    if (target?.listingId !== undefined) query.set('application_id', String(target.listingId))
+    return request<InstallOptions>('/me/apps/packages' + (query.size ? '?' + query : ''), { signal })
+  },
   install: (body: InstallInput) => request<InstanceDetail>('/me/apps/install', { method: 'POST', body }),
   lifecycle: (id: number, action: LifecycleAction) =>
     request<InstanceDetail>(`/me/apps/${id}/runtime/${action}`, { method: 'POST' }),
@@ -70,25 +80,48 @@ export const api = {
   myApp: (id: string, signal?: AbortSignal) => request<InstanceDetail>(`/me/apps/${encodeURIComponent(id)}`, { signal }),
   connectApp: (body: InstanceInput) => request<InstanceDetail>('/me/apps', { method: 'POST', body }),
   updateConnection: (id: number, body: InstanceInput) => request<InstanceDetail>(`/me/apps/${id}`, { method: 'PUT', body }),
+  renameInstallation: (id: number, display_name: string) => request<InstanceCardData>(`/me/apps/${id}/name`, {
+    method: 'PATCH', body: { display_name },
+  }),
   removeConnection: (id: number) => request<void>(`/me/apps/${id}`, { method: 'DELETE' }),
   pinConnection: (id: number, is_pinned: boolean) => request<InstanceCardData>(`/me/apps/${id}/pin`, {
     method: 'POST', body: { is_pinned },
   }),
   openConnection: (id: number) => request<{ url: string }>(`/me/apps/${id}/open`, { method: 'POST' }),
+  saved: (signal?: AbortSignal) => request<AppCardData[]>('/me/saved', { signal }),
+  setSaved: (slug: string, saved: boolean) => request<void>(`/me/saved/${encodeURIComponent(slug)}`, {
+    method: saved ? 'PUT' : 'DELETE',
+  }),
+  importSaved: (account_id: number, slugs: string[]) => request<{ imported: number; available: number }>('/me/saved/import', {
+    method: 'POST', body: { account_id, slugs },
+  }),
   managedApps: (signal?: AbortSignal) => request<ManagedCardData[]>('/manage/apps', { signal }),
   managedApp: (id: string, signal?: AbortSignal) => request<ManagedApp>(`/manage/apps/${encodeURIComponent(id)}`, { signal }),
   createApp: (body: AppInput) => request<ManagedApp>('/manage/apps', { method: 'POST', body }),
+  importListing: (body: object) => request<ManagedApp>('/manage/apps', { method: 'POST', body }),
   saveApp: (id: number, body: AppInput & { revision: number }) =>
     request<ManagedApp>(`/manage/apps/${id}`, { method: 'PUT', body }),
-  transition: (id: number, revision: number, action: Transition, note = '') =>
-    request<ManagedApp>(`/manage/apps/${id}/transition`, { method: 'POST', body: { revision, action, note } }),
+  transition: (id: number, revision: number, action: StudioAction) =>
+    request<ManagedApp>(`/manage/apps/${id}/transition`, { method: 'POST', body: { revision, action } }),
+  moderateApps: (signal?: AbortSignal) => request<ManagedCardData[]>('/admin/apps', { signal }),
+  moderationApp: (id: string, signal?: AbortSignal) => request<ManagedApp>(`/admin/apps/${encodeURIComponent(id)}`, { signal }),
+  editCatalogApp: (id: number, body: AppInput & { revision: number }) =>
+    request<ManagedApp>(`/admin/apps/${id}`, { method: 'PUT', body }),
+  moderate: (id: number, revision: number, action: ModerationAction, note = '') =>
+    request<ManagedApp>(`/admin/apps/${id}/transition`, { method: 'POST', body: { revision, action, note } }),
   feature: (id: number, revision: number, is_featured: boolean) =>
-    request<ManagedApp>(`/manage/apps/${id}/featured`, { method: 'PATCH', body: { revision, is_featured } }),
+    request<ManagedApp>(`/admin/apps/${id}/featured`, { method: 'PATCH', body: { revision, is_featured } }),
+  overview: (signal?: AbortSignal) => request<AdminOverview>('/admin/overview', { signal }),
+  adminPackages: (signal?: AbortSignal) => request<InstallOptions>('/admin/packages', { signal }),
+  infrastructure: (signal?: AbortSignal) => request<Infrastructure>('/admin/infrastructure', { signal }),
+  adminSettings: (signal?: AbortSignal) => request<AdminSettings>('/admin/settings', { signal }),
   accounts: (signal?: AbortSignal) => request<Account[]>('/admin/accounts', { signal }),
   accountPolicy: (signal?: AbortSignal) => request<{ minimum_length: number }>('/admin/account-policy', { signal }),
-  inviteAccount: (body: AccountInput & { role: InvitedRole }) => request<Account>('/admin/accounts', { method: 'POST', body }),
+  createAccount: (body: AccountInput & { role: Role }) => request<Account>('/admin/accounts', { method: 'POST', body }),
   setAccess: (id: number, is_active: boolean) =>
     request<Account>(`/admin/accounts/${id}`, { method: 'PATCH', body: { is_active } }),
+  setRole: (id: number, role: Role) =>
+    request<Account>(`/admin/accounts/${id}/role`, { method: 'PATCH', body: { role } }),
   saveCategory: (body: CategoryInput, id?: number) => request<Category>(
     id === undefined ? '/admin/categories' : `/admin/categories/${id}`,
     { method: id === undefined ? 'POST' : 'PUT', body },

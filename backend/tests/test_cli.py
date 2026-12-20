@@ -49,7 +49,7 @@ def test_create_user_and_reset_with_one_character(tmp_path, monkeypatch):
             login = client.post("/api/v1/auth/login", json={"username": f"test-{role}", "password": "x"})
             assert login.status_code == 200
             assert login.json()["role"] == role
-        assert client.get("/api/v1/manage/apps").status_code == 403
+        assert client.get("/api/v1/manage/apps").json() == []
 
         monkeypatch.setattr(sys, "argv", ["app.cli", "reset-password", "--username", "test-user"])
         monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt: "y")

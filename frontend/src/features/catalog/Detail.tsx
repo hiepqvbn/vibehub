@@ -3,14 +3,15 @@ import {
   Link2, Server, ShieldCheck,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../api/client'
-import type { AppDetailData, Screenshot } from '../../api/contracts'
-import { BackLink, EmptyState, ErrorState, Loading } from '../../components/Interface'
-import { methods, platforms } from '../../copy'
+import type { AppCardData, ListingData, Screenshot } from '../../api/contracts'
+import { BackLink, EmptyState, ErrorState, Loading, Notice } from '../../components/Interface'
+import { localInstallations, methods, platforms } from '../../copy'
 import { dateLabel, usePageTitle, useResource } from '../../utils/resources'
-import { useAuth } from '../creator/AuthContext'
-import { InstallPackages } from '../my-apps/InstallPackages'
+import { useAuth } from '../auth/AuthContext'
+import { useInstallOptions } from '../my-apps/InstallPackages'
+import { LaunchButton, launchAction, useInstanceActions } from '../my-apps/InstanceCard'
 import { AppGrid, AppIcon, SaveButton, methodIcons } from './AppCard'
 
 function ShareButton({ slug }: { slug: string }) {
@@ -54,12 +55,22 @@ function ScreenshotFrame({ screenshot }: { screenshot: Screenshot }) {
   )
 }
 
-export function ListingView({ app, preview = false }: { app: AppDetailData; preview?: boolean }) {
+export function ListingView({ app, preview = false, titleHidden = false, related = [] }: {
+  app: ListingData; preview?: boolean; titleHidden?: boolean; related?: AppCardData[]
+}) {
   const installation = useRef<HTMLDetailsElement>(null)
   const { hash } = useLocation()
   const { account } = useAuth()
-  const navigate = useNavigate()
   const selfHost = app.methods.includes('self_host')
+  const options = useInstallOptions({ slug: app.slug }, !preview && !!account)
+  const installed = options.data?.instances.find(instance => launchAction(instance) === 'open')
+    ?? options.data?.instances.find(instance => launchAction(instance) === 'start')
+  const installable = options.data?.packages.some(item => item.available)
+  const managedPrimary = !!installed || !!installable
+  const actions = useInstanceActions(options.retry)
+  const hostingHint = options.data && !installable
+    ? options.data.reason || options.data.packages[0]?.reason || 'No approved local package is linked to this listing.'
+    : null
   useEffect(() => {
     if (hash === '#installation' && installation.current) {
       installation.current.open = true
@@ -73,39 +84,54 @@ export function ListingView({ app, preview = false }: { app: AppDetailData; prev
         <div className="detail-identity">
           <AppIcon app={app} large />
           <div>
-            <Link className="detail-category" to={`/explore?category=${app.category.slug}`}>{app.category.name}</Link>
-            <h1>{app.name}</h1>
-            <p>{app.short_description}</p>
+            {app.category && <Link className="detail-category" to={`/explore?category=${app.category.slug}`}>{app.category.name}</Link>}
+            {!titleHidden && <h1>{app.name}</h1>}
+            {app.short_description && <p>{app.short_description}</p>}
             <div className="detail-creator">By {app.creator}</div>
           </div>
         </div>
         <div className="detail-actions">
+          {installed && <LaunchButton app={installed} busy={!!actions.busy || options.loading}
+            primary launch={() => actions.launch(installed)} />}
+          {installable && <Link className={`button ${installed ? 'secondary' : 'primary'}`} to={`/my-apps/install/${app.slug}`}>
+            <Download size={17} aria-hidden="true" />
+            {installed || !!options.data?.instances.length ? localInstallations.installAnother : localInstallations.install}
+          </Link>}
           {app.methods.includes('browser') && app.links.live && (
-            <a className="button primary" href={app.links.live} target="_blank" rel="noopener noreferrer">
+            <a className={`button ${managedPrimary ? 'secondary' : 'primary'}`} href={app.links.live} target="_blank" rel="noopener noreferrer">
               <Globe size={17} aria-hidden="true" /> Open app <ExternalLink size={14} aria-hidden="true" />
             </a>
           )}
           {app.methods.includes('download') && app.links.download && (
-            <a className={`button ${app.methods.includes('browser') ? 'secondary' : 'primary'}`} href={app.links.download} target="_blank" rel="noopener noreferrer">
+            <a className={`button ${managedPrimary || app.methods.includes('browser') ? 'secondary' : 'primary'}`} href={app.links.download} target="_blank" rel="noopener noreferrer">
               <Download size={17} aria-hidden="true" /> Download
             </a>
           )}
           {selfHost && (
             <a
-              className="button secondary" href="#installation"
+              className={`button ${managedPrimary || app.methods.some(method => method !== 'self_host') ? 'secondary' : 'primary'}`} href="#installation"
               onClick={() => { if (installation.current) installation.current.open = true }}
             >
               <Server size={17} aria-hidden="true" /> Self-host
             </a>
           )}
           {!preview && <>
-            <Link className="button secondary" to={`/my-apps/new?catalog=${encodeURIComponent(app.slug)}`}>Add to My Apps</Link>
+            <Link className="button secondary" to={`/my-apps/new?catalog=${encodeURIComponent(app.slug)}`}>Add shortcut</Link>
             <SaveButton app={app} withText /><ShareButton slug={app.slug} />
           </>}
         </div>
       </section>
 
-      {!preview && account && <InstallPackages catalogSlug={app.slug} onInstalled={() => navigate('/my-apps')} />}
+      {actions.busy && <Loading label={actions.busy} />}
+      <Notice error={actions.error} />
+      {actions.fallback && <a className="text-link" href={actions.fallback} target="_blank" rel="noopener noreferrer">Continue to app</a>}
+      {!preview && account && (hostingHint || options.error || !!options.data?.instances.length) && (
+        <div className="detail-hosting">
+          {hostingHint && <p className="connection-hint">{hostingHint}</p>}
+          {options.error && <button className="text-link" type="button" onClick={options.retry}>Retry local installation check</button>}
+          {!!options.data?.instances.length && <Link className="text-link" to="/my-apps">Manage in My Apps</Link>}
+        </div>
+      )}
 
       <div className="detail-grid">
         <div className="detail-content">
@@ -200,18 +226,18 @@ export function ListingView({ app, preview = false }: { app: AppDetailData; prev
           </details>
           {app.links.repository && (
             <a className="button secondary source-button" href={app.links.repository} target="_blank" rel="noopener noreferrer">
-              <CodeXml size={17} aria-hidden="true" /> View source <ExternalLink size={14} aria-hidden="true" />
+              <CodeXml size={17} aria-hidden="true" /> GitHub <ExternalLink size={14} aria-hidden="true" />
             </a>
           )}
         </aside>
       </div>
 
-      {app.related.length > 0 && <section className="related-apps" aria-labelledby="related">
+      {related.length > 0 && app.category && <section className="related-apps" aria-labelledby="related">
         <div className="section-heading">
           <h2 id="related">Related apps</h2>
           <Link className="text-link" to={`/explore?category=${app.category.slug}`}>More in this category <ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
-        <AppGrid apps={app.related} />
+        <AppGrid apps={related} />
       </section>}
     </>
   )
@@ -230,7 +256,7 @@ export default function Detail() {
       {result.error instanceof ApiError && result.error.status === 404 ? (
         <EmptyState title="This app is unavailable" description="Browse Explore to find apps that are currently available." />
       ) : result.error && <ErrorState error={result.error} retry={result.retry} />}
-      {result.data && <ListingView key={slug} app={result.data} />}
+      {result.data && <ListingView key={slug} app={result.data} related={result.data.related} />}
     </div>
   )
 }

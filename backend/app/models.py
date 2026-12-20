@@ -14,7 +14,7 @@ class Timestamps:
 
 class User(Timestamps, Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IN ('admin', 'creator', 'user')", name="ck_users_role"),)
+    __table_args__ = (CheckConstraint("role IN ('admin', 'user')", name="ck_users_role"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(40), unique=True)
@@ -56,6 +56,15 @@ class Application(Timestamps, Base):
         CheckConstraint(
             "status != 'published' OR published_at IS NOT NULL", name="ck_applications_published_at",
         ),
+        CheckConstraint(
+            "(status = 'draft' AND visibility = 'private') OR "
+            "(status IN ('pending_review', 'published', 'rejected') AND visibility = 'catalog') OR "
+            "(status = 'archived' AND visibility IN ('private', 'catalog'))",
+            name="ck_applications_visibility",
+        ),
+        CheckConstraint(
+            "status != 'published' OR category_id IS NOT NULL", name="ck_applications_published_category",
+        ),
         Index("ix_applications_catalog", "status", "published_at"),
     )
 
@@ -66,7 +75,7 @@ class Application(Timestamps, Base):
     description: Mapped[str] = mapped_column(Text, default="")
     problem_statement: Mapped[str] = mapped_column(Text, default="")
     creator_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), index=True)
     icon_url: Mapped[str | None] = mapped_column(String(2048))
     version: Mapped[str] = mapped_column(String(40), default="")
     license: Mapped[str] = mapped_column(String(80), default="")
@@ -79,15 +88,24 @@ class Application(Timestamps, Base):
     platforms: Mapped[list[str]] = mapped_column(JSON, default=list)
     keywords: Mapped[list[str]] = mapped_column(JSON, default=list)
     status: Mapped[str] = mapped_column(String(20), default="draft")
+    visibility: Mapped[str] = mapped_column(String(8), default="private", server_default="private")
     review_note: Mapped[str] = mapped_column(Text, default="")
     is_featured: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     published_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     revision: Mapped[int] = mapped_column(default=1)
 
-    category: Mapped[Category] = relationship(lazy="joined")
+    category: Mapped[Category | None] = relationship(lazy="joined")
     creator: Mapped[User] = relationship(lazy="joined")
 
     __mapper_args__ = {"version_id_col": revision}
+
+
+class SavedApplication(Base):
+    __tablename__ = "saved_applications"
+
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), primary_key=True)
+    saved_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utc_now)
 
 
 class AppInstance(Timestamps, Base):
@@ -122,4 +140,5 @@ class AppInstance(Timestamps, Base):
     runtime_id: Mapped[UUID | None] = mapped_column(unique=True)
     package_id: Mapped[UUID | None]
     install_key: Mapped[UUID | None]
+    initial_install_name: Mapped[str | None] = mapped_column(String(90))
     removed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

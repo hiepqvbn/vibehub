@@ -1,23 +1,17 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Query, Response
 
-from app.api.dependencies import Actor, DB
-from app.instance_schemas import InstallInput, InstallOptions, InstanceCard, InstanceDetail, InstanceInput, LaunchDestination, PinInput
+from app.api.dependencies import Actor, DB, RuntimeAccess
+from app.core.errors import Problem
+from app.instance_schemas import (
+    InstallInput, InstallOptions, InstanceCard, InstanceDetail, InstanceInput, InstanceName, LaunchDestination, PinInput,
+)
+from app.schemas import Slug
 from app.services import instances, managed
 from runtime_agent.protocol import Usage
 
 router = APIRouter(prefix="/me/apps", tags=["My Apps"])
-
-
-def local_access(request: Request, actor: Actor) -> managed.Access:
-    return managed.Access(
-        request.app.state.settings, actor.username, request.url.hostname or "",
-        request.client.host if request.client else "",
-    )
-
-
-RuntimeAccess = Annotated[managed.Access, Depends(local_access)]
 
 
 @router.get("")
@@ -31,8 +25,13 @@ def create_app(payload: InstanceInput, db: DB, actor: Actor) -> InstanceDetail:
 
 
 @router.get("/packages")
-def packages(access: RuntimeAccess) -> InstallOptions:
-    return managed.install_options(access)
+def packages(
+    db: DB, actor: Actor, access: RuntimeAccess, application_slug: Slug | None = None,
+    application_id: Annotated[int | None, Query(gt=0)] = None,
+) -> InstallOptions:
+    if application_slug is not None and application_id is not None:
+        raise Problem(422, "Choose one application.")
+    return managed.install_options(db, actor, access, slug=application_slug, listing_id=application_id)
 
 
 @router.post("/install", status_code=201)
@@ -63,6 +62,11 @@ def remove_app(instance_id: int, db: DB, actor: Actor, access: RuntimeAccess) ->
 @router.post("/{instance_id}/pin")
 def pin_app(instance_id: int, payload: PinInput, db: DB, actor: Actor) -> InstanceCard:
     return instances.pin(db, instances.require_instance(db, actor, instance_id), payload.is_pinned)
+
+
+@router.patch("/{instance_id}/name")
+def rename(instance_id: int, payload: InstanceName, db: DB, actor: Actor) -> InstanceCard:
+    return instances.rename_installation(db, instances.require_instance(db, actor, instance_id), payload.display_name)
 
 
 @router.post("/{instance_id}/open")

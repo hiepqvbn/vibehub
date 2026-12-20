@@ -45,7 +45,7 @@ def run(directory: str) -> int:
     image = os.environ.get("VIBEHUB_TEST_IMAGE")
     settings = Settings(
         _env_file=None, profile="local", data_dir=Path(directory), database_url=db_url,
-        frontend_port=frontend, backend_port=backend, lan_ip=None,
+        frontend_port=frontend, backend_port=backend, lan_ip=None, self_registration=True,
         runtime_operator="browser-admin" if image else "",
     )
     migrate(settings)
@@ -66,6 +66,7 @@ def run(directory: str) -> int:
         "VIBEHUB_PROFILE": "local",
         "VIBEHUB_LAN_IP": "",
         "VIBEHUB_PASSWORD_MIN_LENGTH": "1",
+        "VIBEHUB_SELF_REGISTRATION": "true",
         "VIBEHUB_DATA_DIR": directory,
         "VIBEHUB_DATABASE_URL": db_url,
         "VIBEHUB_FRONTEND_PORT": str(frontend),

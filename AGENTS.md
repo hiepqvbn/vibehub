@@ -13,6 +13,13 @@
 - Enforce authorization on the backend. Keep credentials and local databases
   out of Git. Validate URLs, render metadata as plain text, and keep app source
   and releases in their creator repositories.
+- Use Guest for visitors, Viber for the authenticated `user` role, and Admin
+  for `admin`. Every active account can use Studio. Scope Studio to its owner
+  and moderation to explicitly shared catalog listings. Keep interface
+  switching independent of authorization and runtime eligibility.
+- Self-registration creates Viber accounts. Reserve the configured operator
+  username for terminal provisioning. Scope Saved to its owner and import
+  legacy browser bookmarks only after that account explicitly opts in.
 - Scope every My Apps operation to the authenticated owner, including for
   admins. Keep private instance fields out of the catalog, account management,
   and application logs. Open apps through the browser on a separate hostname.
@@ -25,7 +32,7 @@
   storage separate. Retain volumes during failure recovery, replacement, and
   removal. Use fresh labeled test resources for Docker verification.
 - Back up populated SQLite databases before migrations and verify preservation
-  of existing accounts, sessions, and listings across schema upgrades.
+  of accounts, sessions, listings, preferences, and installation references.
 - Only publish real listings with reviewed metadata and working links.
   Never introduce fake engagement or placeholder production content.
   Explicitly seed fictional examples into the separate demo database.

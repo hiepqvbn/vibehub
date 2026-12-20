@@ -6,23 +6,25 @@ from threading import Lock
 from time import monotonic
 
 from pwdlib import PasswordHash
-from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.orm import Session, aliased
 
 from app import repositories as repo
 from app.core.errors import Problem
 from app.db.database import utc_now
 from app.models import LoginSession, User
-from app.schemas import AccountInput, InvitedRole, Login, Role
+from app.schemas import AccessInput, AccountInput, Login, Role, RoleInput
 
 passwords = PasswordHash.recommended()
 DUMMY_HASH = passwords.hash(token_urlsafe(32))
 
 
-class LoginLimit:
-    """Bound password verification attempts in the loopback server."""
+class AttemptLimit:
+    """Bound expensive password operations across the local process."""
 
-    def __init__(self):
+    def __init__(self, maximum: int, message: str):
+        self.maximum = maximum
+        self.message = message
         self.attempts: deque[float] = deque()
         self.lock = Lock()
 
@@ -31,8 +33,8 @@ class LoginLimit:
             now = monotonic()
             while self.attempts and now - self.attempts[0] >= 60:
                 self.attempts.popleft()
-            if len(self.attempts) >= 8:
-                raise Problem(429, "Too many sign-in attempts. Try again in a minute.")
+            if len(self.attempts) >= self.maximum:
+                raise Problem(429, self.message)
             self.attempts.append(now)
 
     def reset(self) -> None:
@@ -60,11 +62,16 @@ def stage_account(db: Session, payload: AccountInput, role: Role, minimum_length
     return user
 
 
-def invited_accounts(db: Session, roles: tuple[InvitedRole, ...]) -> list[User]:
-    return list(db.scalars(select(User).where(User.role.in_(roles)).order_by(User.username)))
+def list_accounts(db: Session) -> list[User]:
+    return list(db.scalars(select(User).order_by(User.username)))
 
 
-def invite(db: Session, payload: AccountInput, role: InvitedRole = "creator", *, minimum_length: int = 12) -> User:
+def require_unreserved_username(username: str, runtime_operator: str) -> None:
+    if username == runtime_operator:
+        raise Problem(409, "That username is reserved for local setup in the terminal.")
+
+
+def create_account(db: Session, payload: AccountInput, role: Role, minimum_length: int) -> User:
     user = stage_account(db, payload, role, minimum_length)
     repo.commit(db, "That username is already taken.")
     return user
@@ -80,13 +87,26 @@ def reset_password(db: Session, username: str, password: str, minimum_length: in
     repo.commit(db)
 
 
-def set_access(db: Session, user_id: int, active: bool, roles: tuple[InvitedRole, ...] = ("creator",)) -> User:
+def change_account(db: Session, user_id: int, change: AccessInput | RoleInput) -> User:
     user = db.get(User, user_id)
-    if user is None or user.role not in roles:
+    if user is None:
         raise Problem(404, "Account not found.")
-    user.is_active = active
-    if not active:
+    values = change.model_dump()
+    statement = update(User).where(User.id == user.id)
+    disabling = values.get("is_active") is False
+    if disabling or values.get("role") == "user":
+        # Keep the check and write together so simultaneous changes cannot remove both admins.
+        other = aliased(User)
+        active_admin = select(other.id).where(
+            other.id != user.id, other.role == "admin", other.is_active.is_(True),
+        ).exists()
+        statement = statement.where(or_(User.role != "admin", User.is_active.is_(False), active_admin))
+    result = db.execute(statement.values(**values), execution_options={"synchronize_session": False})
+    if result.rowcount != 1:
+        raise Problem(409, "Keep at least one active administrator.")
+    if disabling:
         db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+    db.refresh(user)
     repo.commit(db)
     return user
 
@@ -118,12 +138,18 @@ def login(db: Session, payload: Login, session_hours: int, previous_token: str |
         raise Problem(401, "Username or password is incorrect.")
     if replacement:
         user.password_hash = replacement
+    token = stage_session(db, user, session_hours, previous_token)
+    repo.commit(db)
+    return user, token
+
+
+def stage_session(db: Session, user: User, session_hours: int, previous_token: str | None = None) -> str:
     now = utc_now()
-    db.execute(delete(LoginSession).where(LoginSession.expires_at <= now))
-    revoke_session(db, previous_token)
+    with db.no_autoflush:
+        db.execute(delete(LoginSession).where(LoginSession.expires_at <= now))
+        revoke_session(db, previous_token)
     token = token_urlsafe(32)
     db.add(LoginSession(
         token_digest=token_digest(token), user=user, expires_at=now + timedelta(hours=session_hours),
     ))
-    repo.commit(db)
-    return user, token
+    return token

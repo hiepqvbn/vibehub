@@ -1,82 +1,67 @@
 # My Apps
 
-The catalog describes software and its distribution options. My Apps holds
-your private shortcuts and installations. You can connect or install two
-instances of the same software. Saved keeps public listings you want to
-find again.
+My Apps is your private launcher for managed installations and external
+shortcuts. You can keep several independent copies of an app. Saved holds
+account bookmarks for public listings.
 
-## Connect a running app
+## Add an app
 
-Sign in, open **My Apps**, and choose **Add App**. Enter a name and the address
-you already use to open the app. Add an icon, color, location, or version if
-useful. Choose **Add to My Apps** on a catalog listing to prefill its name,
-description, and icon. Use the catalog's public website if you intend to open
-that existing service, or enter your own running instance URL.
+Choose **My Apps → Add App**.
+
+| Choice | Where it leads |
+| --- | --- |
+| Browse applications | Explore. Open a listing to see its available distribution options and eligible local install actions. |
+| Install from Studio | Your own active Studio listings with matching approved packages. **Available packages** also shows local approvals without a listing. |
+| Add shortcut | A form for the name and address of an app that is already running. |
+
+**Add shortcut** on a public detail page prefills the listing metadata. Use
+the public website or enter the address of your own running app. Choose
+**Account** to open My Apps by default after sign-in.
 
 | App location | Example address | What the opening device needs |
 | --- | --- | --- |
-| Same device | `http://localhost:8080` | The app must be running on the device opening the shortcut |
-| Local network | `http://192.168.1.25:8080` | The device must be able to reach the private IP and port |
-| Tailscale | `https://sample.example-tailnet.ts.net` | Existing tailnet access and any app-specific permissions |
+| Same device | `http://localhost:8080` | The app running on the device opening the shortcut |
+| Local network | `http://192.168.1.25:8080` | Access to the private IP and port |
+| Tailscale | `https://sample.example-tailnet.ts.net` | Existing tailnet and app permissions |
 | Web | `https://app.example.org` | Access to the external website |
 
-Use app addresses with HTTP or HTTPS and omit credentials and signed access
-links. VibeHub retains the chosen address. A localhost link opened from a PC
-refers to the PC. Use the Mac's actual reachable app address for Wi-Fi access.
+Use HTTP or HTTPS addresses with credentials and signed access links omitted.
+A localhost link opened from another device points to that device. To open an
+app on a separate port on the same Mac, use different hostnames for the app
+and VibeHub, such as `localhost` and `127.0.0.1` when both services accept
+those addresses.
 
-VibeHub and the external app need different hostnames or IP addresses during
-launch. Browsers can send a host's cookies to more than one port. For
-same-device testing, try opening VibeHub as `127.0.0.1` and using
-`localhost` for the connected app, when both services accept those addresses.
-For two LAN services on one machine, use a separate, already reachable
-hostname or address for one of them. VibeHub never rewrites the saved URL.
+## Use the launcher
 
-## Manage shortcuts
+Use **Open** to launch in a browser tab and **Pin** to keep a card at the
+top. Sort by recently opened, name, or date added. The three-dot menu keeps
+the other actions together. Shortcuts offer **Edit** and **Remove from My
+Apps**. The external app keeps its own hosting, authentication, and data.
 
-Pin frequently used apps, sort the dashboard by last opened, name, or date
-added, and use a card's menu to edit or remove it. Open starts a browser tab
-and records when VibeHub issued the launch address. It gives no indication
-of external service availability. Removing a shortcut affects the VibeHub
-record only.
+Managed cards show their observed state. Use **Start** when a copy is
+stopped, or choose **Restart** or **Stop** from the menu. **Edit** renames the
+instance. **Instance details → Refresh status** checks runtime state.
+**Advanced information** measures CPU, memory, and uptime on demand.
+**Recreate container** preserves the approved image and storage. **Remove
+instance** removes runtime containers and networks while retaining storage.
 
-Choose **Account** to open My Apps after sign-in. Administrators can create
-trusted user or creator accounts under **Account access**. Each account
-gets its own blank launcher.
+## Install on this Mac
 
-## Install an approved app
+Sign in as the configured local operator on the Mac at `127.0.0.1`. Choose
+**Install** from a compatible public listing, **Install privately** in
+Studio, or open **Available packages** from Add App. Enter an optional
+instance name and confirm. When running, the listing offers **Open** and
+can offer **Install another copy** when the package is available. Each fresh
+installation gets separate storage. [Local runtime guide](LOCAL_RUNTIME.md)
 
-On the Mac running VibeHub, sign in as the configured local operator at
-**127.0.0.1**. Open **My Apps**, choose **Install** on an approved package, and
-enter an optional instance name. VibeHub allocates fresh storage and waits for
-the app's readiness check. A linked published catalog page also shows the
-install action for compatible packages.
+## Privacy
 
-- **Open** becomes available when the app reports ready.
-- **Stop**, **Start**, and **Restart** control the app and its local connection.
-- **Instance details → Refresh status** checks Docker and the app's current
-  readiness. Check here after Docker Desktop or the agent restarts.
-- **Instance details → Advanced** measures CPU, memory, and uptime on demand.
-  **Recreate container** replaces the running copy with one using the same
-  approved image and storage.
-- **Remove instance** stops the app, removes its containers and networks,
-  and retains its storage. A new installation starts with fresh storage.
+Only an instance's owner can manage it and resolve its launch address.
+VibeHub opens the separate app origin without sending a VibeHub referrer.
+The app manages its own session and content. The local OS user can read
+instance metadata and external URLs from the database or its backups.
 
-See the [local runtime guide](LOCAL_RUNTIME.md) for setup, retained storage,
-and unavailable package messages.
-
-## Privacy boundary
-
-VibeHub enforces instance ownership in its API, including when the signed-in
-account is an admin. External apps still need their own authentication or
-trusted private network access. A launch uses browser navigation without a
-VibeHub referrer or injected credentials. External app data stays with the app.
-
-VibeHub stores instance metadata and external launch URLs in its local
-database. The OS user who can read that database or its backups can read
-those values. Keep secrets out of URL parameters, paths, and metadata.
-
-Managed Inventory opens at **localhost** on the same Mac and has no sign-in.
-Other users or processes on that Mac can potentially reach its HTTP endpoint.
-The VibeHub session authorizes management actions. Protected access to the
-app itself is planned for the authenticated gateway.
+Managed Inventory opens at `localhost` with no app sign-in. Other processes
+on that Mac can reach its HTTP endpoint. VibeHub authorizes management
+actions. The authenticated application gateway is planned for v0.4b.
 [Runtime security](RUNTIME_SECURITY.md)
