@@ -17,6 +17,7 @@ import { Shell } from './layouts/Shell'
 
 const Editor = lazy(() => import('./features/studio/Editor').then(module => ({ default: module.Editor })))
 const Preview = lazy(() => import('./features/studio/Editor').then(module => ({ default: module.Preview })))
+const ImportApplication = lazy(() => import('./features/studio/ImportApplication'))
 const Categories = lazy(() => import('./features/admin/Administration').then(module => ({ default: module.CategoriesAdmin })))
 const Accounts = lazy(() => import('./features/admin/Administration').then(module => ({ default: module.AccountsAdmin })))
 const MyApps = lazy(() => import('./features/my-apps/MyApps').then(module => ({ default: module.MyApps })))
@@ -54,6 +55,7 @@ export default function App() {
                 <Route path="account" element={<AccountPage />} />
                 <Route path="studio" element={<StudioLayout />}>
                   <Route index element={<Dashboard />} />
+                  <Route path="import" element={<ImportApplication />} />
                   <Route path="apps/new" element={<Editor isNew />} />
                   <Route path="apps/:id" element={<Editor />} />
                   <Route path="apps/:id/preview" element={<Preview />} />

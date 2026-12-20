@@ -30,8 +30,10 @@ Studio.
 
 ## v0.4a.2 · Creator integration
 
-GitHub metadata import, manifest inspection, compatibility reports, private
-application import, and creator integration prompts.
+Studio previews public GitHub metadata and local manifests for private apps.
+Compatibility reports separate manifest checks from local image and runtime
+verification. Creators can copy a report or integration prompt and save the
+reviewed metadata as a private draft. [Studio](STUDIO.md)
 
 ## v0.4a.3 · Distribution and installation
 

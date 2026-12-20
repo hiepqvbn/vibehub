@@ -69,6 +69,17 @@ and set to that path by the reviewed image. Required variables must have usable
 non-secret image defaults for v0.4a. The image must declare a numeric non-root
 UID and GID and expose the specified TCP port.
 
+## Studio compatibility reports
+
+Studio inspects pasted or uploaded manifests and a public repository's root
+`vibehub.yaml` using the terminal validator. The report shows declared
+architectures, HTTP readiness, storage, network, and authentication.
+**Manifest ready for review** means the parsed declarations satisfy the
+selected profile and its static configuration checks. To reach Level 2,
+review a matching image or recipe. To establish Level 3, exercise an
+approved package and verify readiness, lifecycle, and independent storage
+using disposable data. [Studio import](STUDIO.md) · [Package approval](PACKAGE_APPROVAL.md)
+
 ## Inventory's reviewed profile
 
 The draft Inventory manifest describes gateway ingress and uses

@@ -68,8 +68,9 @@ function Screenshots({ initial = [], onRemove }: { initial?: Screenshot[]; onRem
   )
 }
 
-export function ListingForm({ app, categories, busy, onSave, onChange }: {
-  app?: ManagedApp
+export function ListingForm({ data: app, categoryId, categories, busy, onSave, onChange }: {
+  data?: AppInput | ManagedApp
+  categoryId?: number | null
   categories: Category[]
   busy: boolean
   onSave: (listing: AppInput) => void
@@ -93,7 +94,7 @@ export function ListingForm({ app, categories, busy, onSave, onChange }: {
             </label>
             <label className="field">
               <span>Category</span>
-              <select name="category_id" defaultValue={app?.category?.id ?? ''}>
+              <select name="category_id" defaultValue={categoryId ?? ''}>
                 <option value="">Choose a category</option>
                 {categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}
               </select>

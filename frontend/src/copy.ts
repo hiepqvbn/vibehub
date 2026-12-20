@@ -1,4 +1,7 @@
-import type { AppStatus, IconKey, InstanceColor, InstanceIcon, Method, Platform, Role, RuntimeState, Transition } from './api/contracts'
+import type {
+  AppStatus, CheckStatus, CompatibilityStatus, IconKey, InstanceColor, InstanceIcon, ManifestProfile,
+  Method, Platform, Role, RuntimeState, Transition,
+} from './api/contracts'
 
 export const searchPlaceholder = 'What do you need help with?'
 
@@ -24,6 +27,21 @@ export const roleLabels: Record<Role, string> = { user: 'Viber', admin: 'Admin' 
 export const navigation = {
   home: 'Home', explore: 'Explore', myApps: 'My Apps', saved: 'Saved', studio: 'Studio', account: 'Account',
   signIn: 'Sign in', signUp: 'Sign up', openAdmin: 'Open Admin Console', switchView: 'Switch to Viber View',
+}
+
+export const studioImport = 'Import application'
+
+export const manifestProfiles: Record<ManifestProfile, string> = {
+  local: 'Local runtime', 'inventory-v03': 'Reviewed Inventory 1.2.0',
+}
+
+export const compatibilityStatuses: Record<CompatibilityStatus, string> = {
+  ready_for_review: 'Manifest ready for review', needs_attention: 'Changes needed',
+  missing: 'Manifest missing', unavailable: 'Manifest unavailable',
+}
+
+export const checkStatuses: Record<CheckStatus, string> = {
+  passed: 'Passed', needs_attention: 'Needs attention', unverified: 'Needs verification',
 }
 
 export const categoryIcons: Record<IconKey, string> = {

@@ -33,6 +33,20 @@
 .listing-form .editor-panel h2 { margin-block-end: 13px; }
 .metadata-import summary { font-weight: 720; cursor: pointer; }
 .metadata-import[open] summary { margin-block-end: 12px; }
+.studio-import-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: start; gap: 16px; }
+.studio-import-results, .import-form { display: grid; min-width: 0; gap: 12px; }
+.import-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.import-form input[type="file"] { width: 100%; }
+.import-form textarea, .prompt-text { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.prompt-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); background: var(--accent-tint); border-radius: 9px; padding: 12px; font-size: .82rem; }
+.import-result, .compatibility-checks li > div { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; }
+.import-result span, .compatibility-checks p, .import-facts dt { color: var(--muted); font-size: .86rem; }
+.import-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; margin: 0; padding: 12px; background: var(--accent-tint); border-radius: 10px; }
+.import-facts dd { margin-inline-start: 0; overflow-wrap: anywhere; font-size: .9rem; font-weight: 660; }
+.compatibility-checks { list-style: none; margin: 0; padding: 0; }
+.compatibility-checks li { border-top: 1px solid var(--line); padding-block: 9px; }
+.compatibility-checks p { margin-block-start: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.import-homepage { gap: 4px; }
 .listing-form fieldset, .platform-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .platform-field legend { font-weight: 690; font-size: .89rem; margin-block-end: 7px; }
 .checkbox-grid { display: flex; flex-wrap: wrap; gap: 6px 11px; }
@@ -68,6 +82,7 @@
 .overview-metrics dd a { color: var(--accent-dark); text-decoration: underline; text-underline-offset: 3px; }
 
 @media (max-width: 770px) {
+  .studio-import-columns { grid-template-columns: minmax(0, 1fr); }
   .editor-layout, .admin-columns { grid-template-columns: 1fr; }
   .editor-actions { position: static; grid-row: 1; }
   .editor-actions .button { width: fit-content; }

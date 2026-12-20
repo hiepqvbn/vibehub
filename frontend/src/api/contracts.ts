@@ -236,6 +236,39 @@ export interface AppInput {
   keywords: string[]
 }
 
+export type ManifestProfile = 'local' | 'inventory-v03'
+export type CompatibilityStatus = 'ready_for_review' | 'needs_attention' | 'missing' | 'unavailable'
+export type CheckStatus = 'passed' | 'needs_attention' | 'unverified'
+
+export interface ManifestSummary {
+  spec_version: string
+  application_id: string
+  version: string
+  artifact: 'image' | 'recipe'
+  architectures: Array<'arm64' | 'amd64'>
+  internal_port: number
+  health_path: string
+  storage_paths: string[]
+  ingress: 'loopback' | 'instance_gateway'
+  egress: 'deny' | 'allow'
+  declared_authentication: 'none' | 'standalone'
+  runtime_authentication: 'none' | 'standalone' | null
+}
+
+export interface CompatibilityReport {
+  profile: ManifestProfile
+  status: CompatibilityStatus
+  manifest: ManifestSummary | null
+  checks: Array<{ label: string; status: CheckStatus; detail: string }>
+}
+
+export interface ImportPreview {
+  draft: AppInput | null
+  homepage: string | null
+  report: CompatibilityReport
+  notices: string[]
+}
+
 export interface AppPage {
   items: AppCardData[]
   total: number

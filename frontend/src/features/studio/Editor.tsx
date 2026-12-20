@@ -1,4 +1,4 @@
-import { Download, Eye, ExternalLink, Star } from 'lucide-react'
+import { ClipboardCheck, Download, Eye, ExternalLink, Star } from 'lucide-react'
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../api/client'
@@ -70,6 +70,7 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
   const [reviewNote, setReviewNote] = useState('')
   const navigate = useNavigate()
   const location = useLocation()
+  const importedDraft: AppInput | undefined = initial ? undefined : location.state?.importDraft
   const catalog = useCatalog()
   const title = app?.name ?? 'Create application'
   usePageTitle(title)
@@ -130,7 +131,9 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
   return (
     <>
       <BackLink to={admin && pending ? '/admin/review' : index}>{admin && pending ? 'Back to review queue' : 'Back to applications'}</BackLink>
-      <PageIntro title={title} description={!app ? 'Start with an app name. Add details whenever you’re ready to share.' : undefined}>
+      <PageIntro title={title} description={!app ? (importedDraft
+        ? 'Review the imported details, then save your private draft.'
+        : 'Start with an app name. Add details whenever you’re ready to share.') : undefined}>
         {app && <StatusBadge status={app.status} />}
       </PageIntro>
       {app?.review_note && <Notice><strong>Review feedback</strong><p>{app.review_note}</p></Notice>}
@@ -139,11 +142,12 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
         <div>
           {canEdit && catalog.error && <ErrorState error={catalog.error} retry={catalog.retry} />}
           {canEdit && catalog.data && <ListingForm
-            key={app?.revision ?? 'new'} app={app} categories={catalog.data.categories}
+            key={app?.revision ?? location.key} data={app ?? importedDraft} categories={catalog.data.categories}
+            categoryId={app?.category?.id ?? importedDraft?.category_id}
             busy={busy} onSave={save} onChange={() => setDirty(true)}
           />}
           {canEdit && !catalog.data && !catalog.error && <Loading label="Loading listing form…" />}
-          {!app && <MetadataImport busy={busy} onImport={body => void commit(() => api.importListing(body), 'Draft saved.')} />}
+          {!app && !importedDraft && <MetadataImport busy={busy} onImport={body => void commit(() => api.importListing(body), 'Draft saved.')} />}
           {app && !canEdit && <ListingView app={app} preview titleHidden />}
         </div>
         <aside className="editor-actions">
@@ -166,6 +170,10 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
                 <ExternalLink size={16} aria-hidden="true" /> View public listing
               </Link>}
               {!admin && !archived && <PrivateInstallation listingId={app.id} />}
+              {!admin && <Link className="button secondary" to="/studio/import"
+                state={{ listingId: app.id, repository: app.links.repository }}>
+                <ClipboardCheck size={16} aria-hidden="true" /> Check compatibility
+              </Link>}
               {!admin && canSubmit && <button className="button secondary" disabled={busy || dirty}
                 onClick={() => ownerAction('submit')}>{transitions.submit}</button>}
               {!admin && pending && <button className="button secondary" disabled={busy}

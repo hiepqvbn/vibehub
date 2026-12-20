@@ -34,16 +34,18 @@ dependencies are installed as packages and retain their upstream license files.
 Vite collects bundled frontend notices in `frontend/dist/DEPENDENCY-LICENSES.md`.
 Lucide supplies the interface icon set. DM Sans is distributed under the SIL
 Open Font License 1.1 through Fontsource. The hero artwork is original generated
-art for this project. The runtime stack uses five direct npm packages and seven
+art for this project. The runtime stack uses five direct npm packages and eight
 direct Python packages.
 
-The optional local runtime uses the [Docker SDK for Python](https://github.com/docker/docker-py/blob/main/LICENSE)
-under Apache-2.0 and [PyYAML](https://github.com/yaml/pyyaml/blob/main/LICENSE)
-under MIT. Their packages retain the upstream license files. VibeHub's
-relay and agent are original code. The Inventory contract fixture is
+The optional local runtime uses the Apache-2.0 Docker SDK for Python. Studio
+and the runtime share the existing MIT-licensed PyYAML validator dependency.
+Their packages retain the upstream license files. VibeHub's relay and agent
+are original code. The Inventory contract fixture is
 attributed in the fixture and represents local compatibility testing.
 Review and approve the Inventory creator's local image separately from
 the catalog or any future distribution.
+[Docker SDK license](https://github.com/docker/docker-py/blob/main/LICENSE) ·
+[PyYAML license](https://github.com/yaml/pyyaml/blob/main/LICENSE)
 
 ## Homepage artwork prompt
 

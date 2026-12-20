@@ -197,20 +197,29 @@ class ManifestLoader(yaml.SafeLoader):
         return result
 
 
-def load_manifest(path: Path) -> Manifest:
+def parse_manifest(document: str | bytes) -> Manifest:
     try:
-        with path.open("rb") as file:
-            document = file.read(MAX_MANIFEST_SIZE + 1)
+        if isinstance(document, str):
+            document = document.encode("utf-8")
         if len(document) > MAX_MANIFEST_SIZE:
             raise ManifestError("The manifest exceeds 64 KiB.")
         return Manifest.model_validate(yaml.load(document, Loader=ManifestLoader))
+    except UnicodeError:
+        raise ManifestError("Use a valid UTF-8 YAML manifest.") from None
     except (yaml.YAMLError, RecursionError) as error:
         mark = getattr(error, "problem_mark", None)
         location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
         raise ManifestError(f"Read a single valid YAML manifest{location}.") from None
     except ValidationError as error:
-        details = [
-            f"{'.'.join(map(str, item['loc'])) or 'manifest'}: {item['msg']}"
-            for item in error.errors(include_input=False, include_url=False)
-        ]
-        raise ManifestError("\n".join(details)) from None
+        details = []
+        for issue in error.errors(include_input=False, include_url=False)[:12]:
+            loc = issue["loc"]
+            if issue["type"] == "extra_forbidden":
+                loc = loc[:-1]  # Unknown keys can contain arbitrary submitted text.
+            details.append(f"{'.'.join(map(str, loc)) or 'manifest'}: {issue['msg']}")
+        raise ManifestError("\n".join(dict.fromkeys(details))) from None
+
+
+def load_manifest(path: Path) -> Manifest:
+    with path.open("rb") as file:
+        return parse_manifest(file.read(MAX_MANIFEST_SIZE + 1))

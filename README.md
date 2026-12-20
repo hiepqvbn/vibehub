@@ -46,8 +46,11 @@ to stop the development servers.
   current catalog profile.
 - Open **My Apps → Add App** to browse applications, install from Studio, or
   add a shortcut using its existing address. Open, pin, or manage a card.
-- Open **Studio** to create or import listing metadata, save a private draft,
-  preview it, and submit it for review. [User journeys](docs/USER_JOURNEYS.md)
+- Open **Studio → Import application** to preview metadata from a public GitHub
+  repository or inspect a local `vibehub.yaml` for a private app. Review the
+  compatibility report, then choose **Review draft** to edit and save the
+  metadata. Studio also provides a creator integration prompt to copy.
+  [Studio guide](docs/STUDIO.md) · [User journeys](docs/USER_JOURNEYS.md)
 
 ## Admin Console
 

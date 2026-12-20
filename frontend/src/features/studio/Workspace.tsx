@@ -1,10 +1,10 @@
-import { Archive, ListChecks, Plus } from 'lucide-react'
+import { Archive, FileInput, ListChecks, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { AppStatus } from '../../api/contracts'
 import { EmptyState, ErrorState, Loading, PageIntro } from '../../components/Interface'
-import { statuses } from '../../copy'
+import { statuses, studioImport } from '../../copy'
 import { dateLabel, usePageTitle, useResource } from '../../utils/resources'
 import { AppIcon } from '../catalog/AppCard'
 
@@ -29,7 +29,10 @@ export function Dashboard({ admin = false, review = false }: { admin?: boolean; 
     <>
       <PageIntro title={title}
         description={review ? 'Review listings submitted by Vibers.' : admin ? 'Manage catalog listings and submissions.' : undefined}>
-        {!admin && <Link className="button primary" to="/studio/apps/new"><Plus size={18} aria-hidden="true" /> Create application</Link>}
+        {!admin && <div className="button-row">
+          <Link className="button secondary" to="/studio/import"><FileInput size={17} aria-hidden="true" />{studioImport}</Link>
+          <Link className="button primary" to="/studio/apps/new"><Plus size={18} aria-hidden="true" /> Create application</Link>
+        </div>}
       </PageIntro>
       {!review && (
         <div className="workspace-list-controls">

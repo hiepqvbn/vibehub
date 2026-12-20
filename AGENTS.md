@@ -20,6 +20,10 @@
 - Self-registration creates Viber accounts. Reserve the configured operator
   username for terminal provisioning. Scope Saved to its owner and import
   legacy browser bookmarks only after that account explicitly opts in.
+- Keep Studio imports as previews until the owner saves a private draft.
+  Read public GitHub metadata through fixed HTTPS API paths. Inspect private
+  manifests from supplied text, use the shared validator, and distinguish
+  manifest findings from image approval and verified runtime behavior.
 - Scope every My Apps operation to the authenticated owner, including for
   admins. Keep private instance fields out of the catalog, account management,
   and application logs. Open apps through the browser on a separate hostname.

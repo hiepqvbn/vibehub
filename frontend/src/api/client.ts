@@ -1,7 +1,7 @@
 import type {
   Account, AccountInput, AdminOverview, AdminSettings, AppCardData, AppDetailData, AppInput, AppPage, Catalog, Category,
-  CategoryInput, Infrastructure, InstallInput, InstallOptions, InstallTarget, InstanceCardData, InstanceDetail, InstanceInput,
-  LifecycleAction, ManagedApp, ManagedCardData, ModerationAction, RegistrationPolicy, Role, RuntimeUsage,
+  CategoryInput, ImportPreview, Infrastructure, InstallInput, InstallOptions, InstallTarget, InstanceCardData, InstanceDetail, InstanceInput,
+  LifecycleAction, ManagedApp, ManagedCardData, ManifestProfile, ModerationAction, RegistrationPolicy, Role, RuntimeUsage,
   SessionAccount, StudioAction,
 } from './contracts'
 
@@ -99,6 +99,12 @@ export const api = {
   managedApp: (id: string, signal?: AbortSignal) => request<ManagedApp>(`/manage/apps/${encodeURIComponent(id)}`, { signal }),
   createApp: (body: AppInput) => request<ManagedApp>('/manage/apps', { method: 'POST', body }),
   importListing: (body: object) => request<ManagedApp>('/manage/apps', { method: 'POST', body }),
+  previewGitHubImport: (repository_url: string, profile: ManifestProfile) => request<ImportPreview>('/manage/imports/github', {
+    method: 'POST', body: { repository_url, profile },
+  }),
+  inspectManifest: (content: string, profile: ManifestProfile) => request<ImportPreview>('/manage/imports/manifest', {
+    method: 'POST', body: { content, profile },
+  }),
   saveApp: (id: number, body: AppInput & { revision: number }) =>
     request<ManagedApp>(`/manage/apps/${id}`, { method: 'PUT', body }),
   transition: (id: number, revision: number, action: StudioAction) =>

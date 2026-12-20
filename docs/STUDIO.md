@@ -19,8 +19,39 @@ accepts pasted JSON listing fields, such as the following.
 ```
 
 VibeHub validates the fields and saves them to your private draft. Repository
-links point to the creator's source. Automatic GitHub import, manifest
-inspection, and compatibility reports are planned for v0.4a.2.
+links point to the creator's source.
+
+## Import an existing app
+
+1. Open **Studio → Import application**. Choose **Public GitHub repository**
+   and paste its root GitHub URL, or choose **Local manifest** and upload or
+   paste `vibehub.yaml`. Use the local option for private repositories. It
+   accepts UTF-8 YAML up to 64 KiB.
+2. Choose a compatibility profile and preview. **Local runtime** checks the
+   native loopback contract. **Reviewed Inventory 1.2.0** is for the exact
+   legacy Inventory manifest.
+3. Review the **Compatibility report**. It distinguishes manifest validation,
+   profile and configuration issues, and checks that need an actual reviewed
+   image and installation. Use **Copy compatibility report** for your notes
+   or **Creator integration prompt** to prepare or revise the app.
+4. Choose **Review draft** for an available metadata preview. Edit the listing
+   and choose **Save draft**. Submission remains a separate action in Studio.
+
+GitHub import reads the public repository description, license, topics, the
+latest full release, and root `vibehub.yaml` on the default branch. A valid
+manifest can supply the display name and fill missing app metadata. The draft
+version uses the release tag when a usable release is present, then the manifest
+version. Check the repository homepage before choosing to use it as a live
+app URL. You can save public repository metadata when the manifest is missing.
+Public lookups use GitHub's unauthenticated API.
+[GitHub repository metadata](https://docs.github.com/en/rest/repos/repos#get-a-repository) ·
+[GitHub release selection](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)
+
+A local manifest preview uses app name, description, version, and license.
+Choose distribution links yourself in the editor. The catalog saves the
+reviewed listing fields when you save the draft. Use **Check compatibility**
+from an existing listing to run another report and return to the same listing.
+[App specification](VIBEHUB_APP_SPEC.md)
 
 ## Publication and visibility
 

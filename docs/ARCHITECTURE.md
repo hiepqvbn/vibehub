@@ -64,6 +64,9 @@ imports legacy bookmarks for the current profile.
 - `/auth` handles local registration, sign-in, preferences, and logout.
 - `/manage/apps` is the owner-only Studio API for all authenticated accounts.
   Admin moderation uses `/admin/apps` and the catalog visibility scope.
+- `/manage/imports` previews public GitHub metadata and supplied manifests
+  for authenticated Studio users. Saving through `/manage/apps` creates the
+  private draft.
 - `/me/saved` and `/me/apps` resolve records from the authenticated owner.
 - `/admin` exposes the account directory, categories, aggregate statistics,
   active settings, and operator-restricted runtime information.
@@ -74,6 +77,13 @@ its sessions. Request origins and a same-origin marker protect writes.
 Registration uses the existing password hashing implementation and a
 separate rate limit. Public URLs are validated and listing metadata renders
 as plain text. Studio previews use the same rendering.
+
+Studio import uses authenticated same-origin POST requests. The GitHub adapter
+uses rate-limited, time-bounded reads to `api.github.com` for the submitted
+repository's metadata, full release, and root manifest. The shared YAML
+validator accepts bounded text in memory. Reports identify manifest checks and
+leave engine, image, and readiness verification to their existing procedures.
+[GitHub contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content)
 
 Opening an instance resolves its destination only for the owner through
 `POST /api/v1/me/apps/{id}/open`. It records when the address was issued.
