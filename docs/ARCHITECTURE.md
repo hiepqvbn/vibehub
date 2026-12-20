@@ -8,6 +8,7 @@ flowchart LR
   API --> Services["Catalog, listings, accounts, categories"]
   Services --> DB["SQLAlchemy and SQLite"]
   Browser --> Source["Creator's app, GitHub, or setup guide"]
+  Browser --> External["Owner's external app"]
 ```
 
 ## Responsibilities
@@ -28,10 +29,11 @@ conflict handling. SQLAlchemy models and Alembic migrations define persistence.
 
 | Table | Purpose |
 | --- | --- |
-| `users` | Local administrators and creators, with Argon2id password hashes |
+| `users` | Local administrators, creators, and invited users, with Argon2id password hashes and a sign-in preference |
 | `login_sessions` | Token digests, owner, and expiration |
 | `categories` | Stable category slugs, display names, icons, and order |
 | `applications` | Stable app slugs, owner and category references, listing fields, publication and review state |
+| `app_instances` | Owner-scoped shortcuts with private launch addresses, optional catalog references, and pin and last-opened state |
 
 Freeform tags, search phrases, feature lists, supported platforms, screenshots,
 and typed access links are short JSON values owned by a listing. Foreign keys
@@ -46,6 +48,18 @@ actions. An admin can publish a complete draft or approve a submission.
 Archives can be restored as drafts. Creator edits to a published listing
 move it back to draft. The homepage shows distinct featured and recent cards
 when there are enough listings.
+
+Each instance belongs to one account and can link to a published catalog app
+at registration. Multiple instances can point to the same catalog listing.
+Ownership queries always filter by the authenticated account. Admin access to
+the public catalog and user directory confers no access to other accounts'
+instances. List responses omit launch addresses, and only the owner can view
+or change an address or resolve a launch destination.
+
+The v0.2 Alembic upgrade adds `app_instances` and widens the user role
+constraint. SQLite rebuilds the account table in a migration transaction.
+The transaction checks foreign keys before commit so existing creator and
+session references survive the rebuild.
 
 ## API and sessions
 
@@ -67,6 +81,12 @@ when there are enough listings.
   External images can load in the visitor's browser without sending the page
   address as a referrer.
 
+The external runtime is a browser navigation resolved by
+`POST /api/v1/me/apps/{id}/open`. It checks the owner and records when the
+destination was issued. Separate browser hostnames keep host-scoped VibeHub
+cookies away from the connected app, including when apps use separate ports.
+The app's own server and login remain responsible for the external session.
+
 ## Growth paths
 
 GitHub OAuth can add a provider identity and issue the same local session once
@@ -80,3 +100,9 @@ PostgreSQL move will need a driver, a data migration, and database-specific
 acceptance tests. Move search to a database index when measured catalog
 performance calls for it. Keep third-party managed hosting as a separate
 system with its own security model.
+
+Future runtime types could include `managed_container`, `remote_agent`, and
+`browser_local`. Put execution behind a restricted runtime agent with its own
+policy and lifecycle controls when the first managed package needs them.
+Per-instance storage, backup, restore, and access rules belong in that design.
+[App Specification proposal](VIBEHUB_APP_SPEC.md)

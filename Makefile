@@ -1,7 +1,7 @@
 PYTHON ?= python3.12
 VENV_PYTHON := $(CURDIR)/.venv/bin/python
 
-.PHONY: setup dev dev-demo migrate create-admin seed-demo test test-browser build
+.PHONY: setup dev dev-demo migrate create-admin create-user reset-password seed-demo test test-browser build
 
 setup:
 	$(PYTHON) -m venv .venv
@@ -20,6 +20,12 @@ migrate:
 
 create-admin:
 	cd backend && "$(VENV_PYTHON)" -m app.cli create-admin
+
+create-user:
+	cd backend && "$(VENV_PYTHON)" -m app.cli create-user
+
+reset-password:
+	cd backend && "$(VENV_PYTHON)" -m app.cli reset-password
 
 seed-demo:
 	cd backend && VIBEHUB_PROFILE=demo "$(VENV_PYTHON)" -m app.cli seed-demo

@@ -13,7 +13,7 @@ from app import repositories as repo
 from app.core.errors import Problem
 from app.db.database import utc_now
 from app.models import LoginSession, User
-from app.schemas import AccountInput, Login, Role
+from app.schemas import AccountInput, InvitedRole, Login, Role
 
 passwords = PasswordHash.recommended()
 DUMMY_HASH = passwords.hash(token_urlsafe(32))
@@ -40,7 +40,16 @@ class LoginLimit:
             self.attempts.clear()
 
 
-def stage_account(db: Session, payload: AccountInput, role: Role) -> User:
+def check_new_password(password: str, minimum_length: int) -> None:
+    if len(password) < minimum_length:
+        label = "character" if minimum_length == 1 else "characters"
+        raise Problem(422, f"Use at least {minimum_length} {label} for the password.")
+    if len(password) > 128:
+        raise Problem(422, "Use at most 128 characters for the password.")
+
+
+def stage_account(db: Session, payload: AccountInput, role: Role, minimum_length: int = 12) -> User:
+    check_new_password(payload.password, minimum_length)
     if repo.user_by_name(db, payload.username) is not None:
         raise Problem(409, "That username is already taken.")
     user = User(
@@ -51,20 +60,30 @@ def stage_account(db: Session, payload: AccountInput, role: Role) -> User:
     return user
 
 
-def creators(db: Session) -> list[User]:
-    return list(db.scalars(select(User).where(User.role == "creator").order_by(User.username)))
+def invited_accounts(db: Session, roles: tuple[InvitedRole, ...]) -> list[User]:
+    return list(db.scalars(select(User).where(User.role.in_(roles)).order_by(User.username)))
 
 
-def invite(db: Session, payload: AccountInput) -> User:
-    user = stage_account(db, payload, "creator")
+def invite(db: Session, payload: AccountInput, role: InvitedRole = "creator", *, minimum_length: int = 12) -> User:
+    user = stage_account(db, payload, role, minimum_length)
     repo.commit(db, "That username is already taken.")
     return user
 
 
-def set_access(db: Session, user_id: int, active: bool) -> User:
+def reset_password(db: Session, username: str, password: str, minimum_length: int) -> None:
+    check_new_password(password, minimum_length)
+    user = repo.user_by_name(db, username)
+    if user is None:
+        raise Problem(404, "Account not found.")
+    user.password_hash = passwords.hash(password)
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+    repo.commit(db)
+
+
+def set_access(db: Session, user_id: int, active: bool, roles: tuple[InvitedRole, ...] = ("creator",)) -> User:
     user = db.get(User, user_id)
-    if user is None or user.role != "creator":
-        raise Problem(404, "Creator not found.")
+    if user is None or user.role not in roles:
+        raise Problem(404, "Account not found.")
     user.is_active = active
     if not active:
         db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))

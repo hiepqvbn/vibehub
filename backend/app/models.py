@@ -13,7 +13,7 @@ class Timestamps:
 
 class User(Timestamps, Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("role IN ('admin', 'creator')", name="ck_users_role"),)
+    __table_args__ = (CheckConstraint("role IN ('admin', 'creator', 'user')", name="ck_users_role"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(40), unique=True)
@@ -21,6 +21,7 @@ class User(Timestamps, Base):
     role: Mapped[str] = mapped_column(String(12))
     password_hash: Mapped[str] = mapped_column(String(255), deferred=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    start_in_my_apps: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class LoginSession(Base):
@@ -86,3 +87,25 @@ class Application(Timestamps, Base):
     creator: Mapped[User] = relationship(lazy="joined")
 
     __mapper_args__ = {"version_id_col": revision}
+
+
+class AppInstance(Timestamps, Base):
+    __tablename__ = "app_instances"
+    __table_args__ = (CheckConstraint("runtime_type = 'external'", name="ck_app_instances_runtime"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    application_id: Mapped[int | None] = mapped_column(
+        ForeignKey("applications.id", ondelete="SET NULL"), index=True,
+    )
+    application: Mapped[Application | None] = relationship()
+    display_name: Mapped[str] = mapped_column(String(90))
+    description: Mapped[str | None] = mapped_column(String(240))
+    icon: Mapped[str] = mapped_column(String(16), default="initials")
+    color: Mapped[str] = mapped_column(String(16), default="indigo")
+    runtime_type: Mapped[str] = mapped_column(String(24), default="external", server_default="external")
+    launch_url: Mapped[str] = mapped_column(String(2048))
+    installed_version: Mapped[str | None] = mapped_column(String(40))
+    location_label: Mapped[str | None] = mapped_column(String(80))
+    is_pinned: Mapped[bool] = mapped_column(default=False, server_default=false())
+    last_opened_at: Mapped[datetime | None] = mapped_column(UTCDateTime())

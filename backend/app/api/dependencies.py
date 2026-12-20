@@ -34,6 +34,15 @@ def require_actor(user: CurrentUser) -> User:
 Actor = Annotated[User, Depends(require_actor)]
 
 
+def require_publisher(user: Actor) -> User:
+    if user.role not in {"creator", "admin"}:
+        raise Problem(403, "Creator access is required.")
+    return user
+
+
+Publisher = Annotated[User, Depends(require_publisher)]
+
+
 def require_admin(user: Actor) -> User:
     if user.role != "admin":
         raise Problem(403, "Administrator access is required.")

@@ -1,14 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, sessionExpiredEvent } from '../../api/client'
-import type { Account } from '../../api/contracts'
+import type { SessionAccount } from '../../api/contracts'
 import { useResource } from '../../utils/resources'
 
 interface AuthState {
-  account: Account | null | undefined
+  account: SessionAccount | null | undefined
   loading: boolean
   error?: Error
   retry: () => void
-  signIn: (username: string, password: string) => Promise<Account>
+  signIn: (username: string, password: string) => Promise<SessionAccount>
+  setStartPage: (myApps: boolean) => Promise<void>
   signOut: () => Promise<void>
 }
 
@@ -16,7 +17,7 @@ const Context = createContext<AuthState | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const session = useResource(api.me)
-  const [override, setOverride] = useState<Account | null>()
+  const [override, setOverride] = useState<SessionAccount | null>()
 
   useEffect(() => {
     const expire = () => setOverride(null)
@@ -38,6 +39,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async signOut() {
         await api.logout()
         setOverride(null)
+      },
+      async setStartPage(myApps) {
+        setOverride(await api.preferences(myApps))
       },
     }}>
       {children}

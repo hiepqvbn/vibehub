@@ -1,0 +1,57 @@
+.connection-sort { max-width: 205px; }
+.connection-section { margin-block-start: 25px; }
+.connection-section h2 { display: flex; align-items: center; gap: 8px; margin-block-end: 12px; font-size: 1.4rem; font-weight: 760; letter-spacing: -.03em; }
+.connection-section h2 svg { color: var(--accent); }
+.connection-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.connection-card { min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
+.connection-header, .connection-form-heading { display: flex; align-items: center; gap: 11px; }
+.connection-title { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.connection-title h3 { font-size: 1.1rem; font-weight: 770; line-height: 1.2; }
+.connection-title p { display: flex; align-items: baseline; gap: 5px; margin-block-start: 4px; color: var(--muted); font-size: .82rem; }
+.connection-title svg { align-self: center; }
+.connection-description, .connection-form-heading p, .connection-hint, .connection-linked p { color: var(--muted); font-size: .91rem; line-height: 1.45; overflow-wrap: anywhere; }
+.connection-actions { display: flex; align-items: center; gap: 7px; margin-block-start: auto; }
+.connection-actions .icon-button[aria-pressed="true"] { background: var(--accent-tint); color: var(--accent-dark); }
+.connection-icon { display: inline-grid; flex-shrink: 0; place-items: center; width: 52px; height: 52px; border-radius: 14px; overflow: hidden; font-weight: 780; color: #fff; background: #6953c6; }
+.connection-icon img { width: 100%; height: 100%; object-fit: cover; }
+.connection-color-blue { background: #3d62b8; }
+.connection-color-mint { background: #278063; }
+.connection-color-rose { background: #aa4b68; }
+.connection-color-amber { background: #9b651d; }
+.connection-color-slate { background: #526279; }
+.connection-menu { position: relative; align-self: flex-start; }
+.connection-menu-items { position: absolute; z-index: 3; inset: calc(100% + 6px) 0 auto auto; display: grid; width: 192px; padding: 5px; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); box-shadow: 0 8px 22px #25203e1c; }
+.connection-menu-items > * { padding: 8px 10px; min-height: 38px; border-radius: 7px; text-align: left; font-size: .88rem; }
+.connection-menu-items > :hover { background: var(--accent-tint); }
+.connection-menu-items .remove-link { color: #a1374e; }
+.connection-form { max-width: 610px; }
+.connection-form-heading p { margin-block-start: 3px; }
+.connection-options { border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.connection-options summary { cursor: pointer; font-weight: 690; padding: 4px; }
+.connection-options[open] summary { margin-block-end: 10px; }
+.connection-linked { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; padding: 10px; border-radius: 9px; background: var(--accent-tint); font-size: .87rem; overflow-wrap: anywhere; }
+.connection-linked button { flex-shrink: 0; }
+.connection-picker { border: 1px solid var(--line); padding: 12px; border-radius: 10px; }
+.picker-results { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.picker-app { width: 100%; display: flex; align-items: center; gap: 7px; text-align: left; min-height: 40px; padding: 4px; border-radius: 7px; }
+.picker-app:hover { background: var(--accent-tint); }
+.picker-app .app-icon { width: 32px; height: 32px; border-radius: 8px; }
+.picker-app .app-icon svg { width: 17px; height: 17px; }
+
+@media (max-width: 830px) {
+  .connection-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .header-inner { grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; }
+  .header .public-nav { justify-content: center; gap: 2px; }
+  .header .public-nav a { padding-inline: 8px; }
+}
+
+@media (max-width: 720px) {
+  .header-inner { grid-template-columns: 1fr auto; gap: 3px 8px; padding-block: 8px 4px; }
+  .header .portal-link { grid-column: 2; grid-row: 1; }
+  .header .public-nav { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; gap: 3px; }
+}
+
+@media (max-width: 620px) {
+  .connection-grid { grid-template-columns: minmax(0, 1fr); }
+  .connection-card .icon-button { min-width: 44px; min-height: 44px; }
+}

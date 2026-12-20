@@ -6,7 +6,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from app.api.v1 import admin, auth, manage, public
+from app.api.v1 import admin, auth, instances, manage, public
 from app.core.config import Settings
 from app.core.errors import Problem
 from app.db.database import engine_for, session_factory
@@ -28,7 +28,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             engine.dispose()
 
     app = FastAPI(
-        title="VibeHub", version="0.1.0", lifespan=lifespan,
+        title="VibeHub", version="0.2.0", lifespan=lifespan,
         docs_url=None, redoc_url=None, openapi_url=f"{API_PREFIX}/openapi.json",
     )
     app.state.settings = settings
@@ -63,6 +63,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
-    for router in (public.router, auth.router, manage.router, admin.router):
+    for router in (public.router, auth.router, manage.router, admin.router, instances.router):
         app.include_router(router, prefix=API_PREFIX)
     return app

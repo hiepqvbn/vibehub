@@ -1,4 +1,4 @@
-import { Bookmark, Compass, LayoutDashboard, LogIn } from 'lucide-react'
+import { Bookmark, Compass, LayoutDashboard, LayoutGrid, LogIn, UserRound } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Brand } from '../components/Interface'
@@ -10,9 +10,9 @@ export function Shell() {
   const catalog = useCatalog()
   const auth = useAuth()
   const { pathname, hash } = useLocation()
-  const portal = auth.account ? auth.account.role === 'admin' ? '/admin' : '/creator' : '/sign-in'
-  const portalLabel = auth.account?.role === 'admin' ? 'Admin' : auth.account ? 'My apps' : 'Creator sign in'
-  const PortalIcon = auth.account ? LayoutDashboard : LogIn
+  const portal = auth.account ? '/account' : '/sign-in'
+  const portalLabel = auth.account ? 'Account' : 'Sign in'
+  const PortalIcon = auth.account ? UserRound : LogIn
 
   useEffect(() => {
     if (!hash) window.scrollTo(0, 0)
@@ -27,7 +27,9 @@ export function Shell() {
           <nav className="public-nav" aria-label="Main navigation">
             <NavLink className="nav-home" to="/" end>Home</NavLink>
             <NavLink to="/explore"><Compass size={16} aria-hidden="true" /> Explore</NavLink>
+            <NavLink to="/my-apps"><LayoutGrid size={16} aria-hidden="true" /> My Apps</NavLink>
             <NavLink to="/saved"><Bookmark size={16} aria-hidden="true" /> Saved</NavLink>
+            {auth.account?.role === 'admin' && <NavLink to="/admin"><LayoutDashboard size={16} aria-hidden="true" /> Admin</NavLink>}
           </nav>
           <Link to={portal} className="button secondary portal-link" aria-label={portalLabel}>
             <PortalIcon size={16} aria-hidden="true" /><span>{portalLabel}</span>

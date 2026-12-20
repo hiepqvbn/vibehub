@@ -32,7 +32,7 @@ class UTCDateTime(TypeDecorator):
 
 
 def engine_for(settings: Settings) -> Engine:
-    engine = create_engine(settings.db_url)
+    engine = create_engine(settings.db_url, hide_parameters=True)
     if engine.dialect.name == "sqlite":
         @event.listens_for(engine, "connect")
         def enable_foreign_keys(connection, _record):

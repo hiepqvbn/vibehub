@@ -1,6 +1,7 @@
 import type {
   Account, AccountInput, AppDetailData, AppInput, AppPage, Catalog, Category,
-  CategoryInput, ManagedApp, ManagedCardData, Transition,
+  CategoryInput, InstanceCardData, InstanceDetail, InstanceInput, InvitedRole, ManagedApp,
+  ManagedCardData, SessionAccount, Transition,
 } from './contracts'
 
 const API = '/api/v1'
@@ -38,7 +39,8 @@ async function request<T>(
     method, signal, headers, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin',
   })
   if (!response.ok) {
-    if (response.status === 401 && (path.startsWith('/manage/') || path.startsWith('/admin/'))) {
+    if (response.status === 401 && (path.startsWith('/manage/') || path.startsWith('/admin/')
+      || path.startsWith('/me/') || path === '/auth/me')) {
       window.dispatchEvent(new Event(sessionExpiredEvent))
     }
     const data = await response.json().catch(() => null)
@@ -51,11 +53,23 @@ export const api = {
   catalog: (signal?: AbortSignal) => request<Catalog>('/catalog', { signal }),
   apps: (query: URLSearchParams, signal?: AbortSignal) => request<AppPage>(`/apps?${query}`, { signal }),
   app: (slug: string, signal?: AbortSignal) => request<AppDetailData>(`/apps/${encodeURIComponent(slug)}`, { signal }),
-  me: (signal?: AbortSignal) => request<Account | null>('/auth/me', { signal }),
-  login: (username: string, password: string) => request<Account>('/auth/login', {
+  me: (signal?: AbortSignal) => request<SessionAccount | null>('/auth/me', { signal }),
+  login: (username: string, password: string) => request<SessionAccount>('/auth/login', {
     method: 'POST', body: { username, password },
   }),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
+  preferences: (start_in_my_apps: boolean) => request<SessionAccount>('/auth/me', {
+    method: 'PATCH', body: { start_in_my_apps },
+  }),
+  myApps: (signal?: AbortSignal) => request<InstanceCardData[]>('/me/apps', { signal }),
+  myApp: (id: string, signal?: AbortSignal) => request<InstanceDetail>(`/me/apps/${encodeURIComponent(id)}`, { signal }),
+  connectApp: (body: InstanceInput) => request<InstanceDetail>('/me/apps', { method: 'POST', body }),
+  updateConnection: (id: number, body: InstanceInput) => request<InstanceDetail>(`/me/apps/${id}`, { method: 'PUT', body }),
+  removeConnection: (id: number) => request<void>(`/me/apps/${id}`, { method: 'DELETE' }),
+  pinConnection: (id: number, is_pinned: boolean) => request<InstanceCardData>(`/me/apps/${id}/pin`, {
+    method: 'POST', body: { is_pinned },
+  }),
+  openConnection: (id: number) => request<{ url: string }>(`/me/apps/${id}/open`, { method: 'POST' }),
   managedApps: (signal?: AbortSignal) => request<ManagedCardData[]>('/manage/apps', { signal }),
   managedApp: (id: string, signal?: AbortSignal) => request<ManagedApp>(`/manage/apps/${encodeURIComponent(id)}`, { signal }),
   createApp: (body: AppInput) => request<ManagedApp>('/manage/apps', { method: 'POST', body }),
@@ -65,10 +79,11 @@ export const api = {
     request<ManagedApp>(`/manage/apps/${id}/transition`, { method: 'POST', body: { revision, action, note } }),
   feature: (id: number, revision: number, is_featured: boolean) =>
     request<ManagedApp>(`/manage/apps/${id}/featured`, { method: 'PATCH', body: { revision, is_featured } }),
-  creators: (signal?: AbortSignal) => request<Account[]>('/admin/creators', { signal }),
-  inviteCreator: (body: AccountInput) => request<Account>('/admin/creators', { method: 'POST', body }),
+  accounts: (signal?: AbortSignal) => request<Account[]>('/admin/accounts', { signal }),
+  accountPolicy: (signal?: AbortSignal) => request<{ minimum_length: number }>('/admin/account-policy', { signal }),
+  inviteAccount: (body: AccountInput & { role: InvitedRole }) => request<Account>('/admin/accounts', { method: 'POST', body }),
   setAccess: (id: number, is_active: boolean) =>
-    request<Account>(`/admin/creators/${id}`, { method: 'PATCH', body: { is_active } }),
+    request<Account>(`/admin/accounts/${id}`, { method: 'PATCH', body: { is_active } }),
   saveCategory: (body: CategoryInput, id?: number) => request<Category>(
     id === undefined ? '/admin/categories' : `/admin/categories/${id}`,
     { method: id === undefined ? 'POST' : 'PUT', body },

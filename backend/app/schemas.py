@@ -10,7 +10,8 @@ from pydantic import (
 
 from app.core.text import folded
 
-Role = Literal["admin", "creator"]
+InvitedRole = Literal["user", "creator"]
+Role = Literal["admin", "creator", "user"]
 Status = Literal["draft", "pending_review", "published", "rejected", "archived"]
 Icon = Literal["home", "wallet", "checklist", "heart", "book", "palette", "tools"]
 Platform = Literal["web", "ios", "android", "macos", "windows", "linux"]
@@ -19,7 +20,7 @@ Sort = Literal["recent", "name"]
 Action = Literal["submit", "publish", "reject", "archive", "restore"]
 
 
-def public_url(value: str) -> str:
+def http_url(value: str) -> HttpUrl:
     if not isinstance(value, str):
         raise ValueError("Enter a URL.")
     value = value.strip()
@@ -33,6 +34,11 @@ def public_url(value: str) -> str:
         raise ValueError("Enter a valid HTTP or HTTPS URL.") from None
     if url.username is not None or url.password is not None:
         raise ValueError("Remove credentials from the URL.")
+    return url
+
+
+def public_url(value: str) -> str:
+    url = http_url(value)
     host = (url.host or "").strip("[]").rstrip(".").lower()
     try:
         address = ipaddress.ip_address(host)
@@ -49,7 +55,7 @@ PublicUrl = Annotated[str, BeforeValidator(public_url), Field(max_length=2048)]
 Username = Annotated[
     str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{2,39}$"),
 ]
-NewPassword = Annotated[str, StringConstraints(min_length=12, max_length=128)]
+NewPassword = Annotated[str, StringConstraints(min_length=1, max_length=128)]
 Tag = Annotated[str, StringConstraints(min_length=1, max_length=40)]
 Feature = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 Keyword = Annotated[str, StringConstraints(min_length=1, max_length=100)]
@@ -80,6 +86,22 @@ class AccountView(BaseModel):
     display_name: str
     role: Role
     is_active: bool
+
+
+class InviteAccountInput(AccountInput):
+    role: InvitedRole
+
+
+class PasswordPolicy(BaseModel):
+    minimum_length: int
+
+
+class SessionAccount(AccountView):
+    start_in_my_apps: bool
+
+
+class AccountPreferences(Input):
+    start_in_my_apps: bool
 
 
 class AccessInput(Input):

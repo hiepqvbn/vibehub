@@ -8,6 +8,17 @@ from conftest import TEST_PASSWORD, add, make_client, sign_in, transition
 API = "/api/v1"
 
 
+def test_account_password_minimum_follows_settings(admin, settings):
+    data = {"username": "test-user", "display_name": "Test User", "role": "user", "password": "x"}
+    assert admin.get(f"{API}/admin/account-policy").json() == {"minimum_length": 12}
+    assert admin.post(f"{API}/admin/accounts", json=data).status_code == 422
+    with make_client(create_app(settings.model_copy(update={"password_min_length": 1}))) as local:
+        sign_in(local)
+        assert local.get(f"{API}/admin/account-policy").json() == {"minimum_length": 1}
+        assert local.post(f"{API}/admin/accounts", json={**data, "password": ""}).status_code == 422
+        assert local.post(f"{API}/admin/accounts", json=data).status_code == 201
+
+
 def test_lan_origin_allows_catalog_and_sign_in(settings):
     lan = Settings(
         _env_file=None, profile="local", data_dir=settings.data_dir, database_url=None,

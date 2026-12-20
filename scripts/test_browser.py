@@ -62,6 +62,7 @@ def run(directory: str) -> int:
         **os.environ,
         "VIBEHUB_PROFILE": "local",
         "VIBEHUB_LAN_IP": "",
+        "VIBEHUB_PASSWORD_MIN_LENGTH": "1",
         "VIBEHUB_DATA_DIR": directory,
         "VIBEHUB_DATABASE_URL": db_url,
         "VIBEHUB_FRONTEND_PORT": str(frontend),

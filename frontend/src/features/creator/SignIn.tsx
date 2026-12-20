@@ -1,20 +1,23 @@
 import { KeyRound } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import type { Account } from '../../api/contracts'
+import type { SessionAccount } from '../../api/contracts'
 import { BackLink, Notice } from '../../components/Interface'
 import { usePageTitle } from '../../utils/resources'
 import { useAuth } from './AuthContext'
 
-function destination(account: Account, requested: unknown) {
-  const admin = account.role === 'admin'
-  const scope = admin ? /^\/admin(?:\/|$)/ : /^\/creator(?:\/|$)/
-  if (typeof requested === 'string' && scope.test(requested)) return requested
-  return admin ? '/admin' : '/creator'
+function destination(account: SessionAccount, requested: unknown) {
+  if (typeof requested === 'string') {
+    if (/^\/(my-apps|account)(?:[/?]|$)/.test(requested)) return requested
+    if (account.role === 'admin' && /^\/admin(?:\/|$)/.test(requested)) return requested
+    if (account.role === 'creator' && /^\/creator(?:\/|$)/.test(requested)) return requested
+  }
+  if (account.start_in_my_apps) return '/my-apps'
+  return account.role === 'admin' ? '/admin' : account.role === 'creator' ? '/creator' : '/'
 }
 
 export default function SignIn() {
-  usePageTitle('Creator sign in')
+  usePageTitle('Sign in')
   const auth = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -43,7 +46,7 @@ export default function SignIn() {
       <BackLink to="/">Back to home</BackLink>
       <div className="signin">
         <div className="empty-icon"><KeyRound size={23} aria-hidden="true" /></div>
-        <h1>Creator sign in</h1>
+        <h1>Sign in</h1>
         <p>Sign in with the account provided by your VibeHub administrator.</p>
         <form className="form-stack" onSubmit={submit}>
           <label className="field"><span>Username</span>

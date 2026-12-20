@@ -12,17 +12,23 @@ from app.db.database import engine_for, migrate, session_factory
 from app.models import User
 from app.schemas import AccountInput
 from app.seed import seed_demo, seed_drafts
-from app.services.accounts import stage_account
+from app.services.accounts import check_new_password, reset_password, stage_account
 
 
-def read_account(args) -> AccountInput:
-    username = args.username or input("Admin username: ")
-    name = args.display_name or input("Display name: ")
+def read_password(minimum_length: int) -> str:
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
-        password = getpass.getpass("Password (12–128 characters): ")
+        password = getpass.getpass(f"Password ({minimum_length}–128 characters): ")
+        check_new_password(password, minimum_length)
         if password != getpass.getpass("Repeat password: "):
             raise Problem(422, "Passwords must match.")
+    return password
+
+
+def read_account(args, minimum_length: int) -> AccountInput:
+    username = args.username or input("Username: ")
+    name = args.display_name or input("Display name: ")
+    password = read_password(minimum_length)
     try:
         return AccountInput(username=username, display_name=name, password=password)
     except ValidationError as error:
@@ -35,17 +41,22 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("migrate")
     commands.add_parser("seed-demo")
-    create = commands.add_parser("create-admin")
-    create.add_argument("--username")
-    create.add_argument("--display-name")
+    for command in ("create-admin", "create-user"):
+        create = commands.add_parser(command)
+        create.add_argument("--username")
+        create.add_argument("--display-name")
+    commands.add_parser("reset-password").add_argument("--username")
     args = parser.parse_args()
 
     try:
         settings = Settings()
         if args.command == "seed-demo" and settings.profile != "demo":
             raise Problem(400, "Run make seed-demo to select the isolated demo database.")
-        if args.command == "create-admin":
-            account = read_account(args)
+        if args.command in {"create-admin", "create-user"}:
+            account = read_account(args, settings.password_min_length)
+        if args.command == "reset-password":
+            username = (args.username or input("Username: ")).strip().lower()
+            password = read_password(settings.password_min_length)
         migrate(settings)
         if args.command == "migrate":
             print(f"Database is up to date ({settings.profile}).")
@@ -57,12 +68,19 @@ def main() -> None:
                 if args.command == "seed-demo":
                     print(f"Isolated demo catalog ready. Added {seed_demo(db)} fictional listings.")
                     return
-                first_admin = db.scalar(select(User.id).where(User.role == "admin").limit(1)) is None
-                owner = stage_account(db, account, "admin")
+                if args.command == "reset-password":
+                    reset_password(db, username, password, settings.password_min_length)
+                    print(f"Password reset for '{username}' in the {settings.profile} catalog.")
+                    return
+                role = "admin" if args.command == "create-admin" else "user"
+                first_admin = role == "admin" and db.scalar(
+                    select(User.id).where(User.role == "admin").limit(1),
+                ) is None
+                owner = stage_account(db, account, role, settings.password_min_length)
                 if first_admin and settings.profile == "local":
                     seed_drafts(db, owner)
                 repo.commit(db)
-                print(f"Created admin '{owner.username}' in the {settings.profile} catalog.")
+                print(f"Created {role} '{owner.username}' in the {settings.profile} catalog.")
         finally:
             engine.dispose()
     except (Problem, getpass.GetPassWarning, EOFError) as error:

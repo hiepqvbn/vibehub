@@ -1,7 +1,7 @@
 import { Pencil, Plus, Trash2, UserRoundPlus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { api } from '../../api/client'
-import type { Account, Category, IconKey } from '../../api/contracts'
+import type { Account, Category, IconKey, InvitedRole } from '../../api/contracts'
 import { EmptyState, ErrorState, Loading, Notice, PageIntro } from '../../components/Interface'
 import { categoryIcons } from '../../copy'
 import { usePageTitle, useResource } from '../../utils/resources'
@@ -103,9 +103,10 @@ export function CategoriesAdmin() {
   )
 }
 
-export function CreatorsAdmin() {
-  usePageTitle('Creator access')
-  const creators = useResource(api.creators)
+export function AccountsAdmin() {
+  usePageTitle('Account access')
+  const accounts = useResource(api.accounts)
+  const policy = useResource(api.accountPolicy)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
   const [message, setMessage] = useState('')
@@ -116,7 +117,7 @@ export function CreatorsAdmin() {
     setMessage('')
     try {
       const updated = await call()
-      creators.retry()
+      accounts.retry()
       setMessage(success(updated))
       return true
     } catch (failure) {
@@ -131,49 +132,56 @@ export function CreatorsAdmin() {
     event.preventDefault()
     const form = event.currentTarget
     const values = new FormData(form)
-    const success = await change(() => api.inviteCreator({
+    const success = await change(() => api.inviteAccount({
       username: String(values.get('username')), display_name: String(values.get('display_name')),
-      password: String(values.get('password')),
-    }), account => `Creator account created for ${account.display_name}.`)
+      password: String(values.get('password')), role: String(values.get('role')) as InvitedRole,
+    }), account => `Account created for ${account.display_name}.`)
     if (success) form.reset()
   }
 
   return (
     <>
-      <PageIntro title="Creator access" description="Create accounts for people you trust to share applications." />
+      <PageIntro title="Account access" description="Invite people to use My Apps or publish catalog listings." />
       <Notice error={error}>{message}</Notice>
       <div className="admin-columns">
         <div>
-          {creators.loading && !creators.data && <Loading label="Loading creators…" />}
-          {creators.error && <ErrorState error={creators.error} retry={creators.retry} />}
-          {creators.data && (creators.data.length ? <ul className="listing-list">
-            {creators.data.map(account => (
+          {accounts.loading && !accounts.data && <Loading label="Loading accounts…" />}
+          {accounts.error && <ErrorState error={accounts.error} retry={accounts.retry} />}
+          {accounts.data && (accounts.data.length ? <ul className="listing-list">
+            {accounts.data.map(account => (
               <li className="admin-row" key={account.id}>
                 <div className="listing-label">
                   <strong>{account.display_name}</strong>
-                  <p>@{account.username} · {account.is_active ? 'Active' : 'Access disabled'}</p>
+                  <p>@{account.username} · {account.role === 'creator' ? 'Creator' : 'User'} · {account.is_active ? 'Active' : 'Access disabled'}</p>
                 </div>
                 <button className="button secondary compact" type="button" disabled={busy}
                   onClick={() => change(
                     () => api.setAccess(account.id, !account.is_active),
-                    updated => updated.is_active ? 'Creator access enabled.' : 'Creator access disabled.',
+                    updated => updated.is_active ? 'Account access enabled.' : 'Account access disabled.',
                   )}
                 >{account.is_active ? 'Disable access' : 'Enable access'}</button>
               </li>
             ))}
-          </ul> : <EmptyState icon={UserRoundPlus} title="No creators yet" description="Use the form to add a trusted creator account." />)}
+          </ul> : <EmptyState icon={UserRoundPlus} title="No invited accounts yet" description="Use the form to add a trusted user or creator." />)}
         </div>
         <form className="editor-panel form-stack" onSubmit={invite}>
-          <h2>Invite creator</h2>
+          <h2>Invite account</h2>
           <label className="field"><span>Display name</span><input name="display_name" required maxLength={80} /></label>
           <label className="field"><span>Username</span><input
             name="username" required minLength={3} maxLength={40} autoComplete="off" autoCapitalize="none" spellCheck={false}
           /></label>
           <label className="field"><span>Initial password</span>
-            <input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password" />
-            <small>Use at least 12 characters and share the credentials privately.</small>
+            <input name="password" type="password" required minLength={policy.data?.minimum_length} maxLength={128} autoComplete="new-password" />
+            {policy.data && <small>Minimum {policy.data.minimum_length} {policy.data.minimum_length === 1 ? 'character' : 'characters'}.</small>}
           </label>
-          <button className="button primary" type="submit" disabled={busy}><UserRoundPlus size={17} aria-hidden="true" /> Create creator account</button>
+          <label className="field"><span>Role</span>
+            <select name="role" defaultValue="user">
+              <option value="user">User</option>
+              <option value="creator">Creator</option>
+            </select>
+          </label>
+          {policy.error && <ErrorState error={policy.error} retry={policy.retry} />}
+          <button className="button primary" type="submit" disabled={busy || !policy.data}><UserRoundPlus size={17} aria-hidden="true" /> Create account</button>
         </form>
       </div>
     </>

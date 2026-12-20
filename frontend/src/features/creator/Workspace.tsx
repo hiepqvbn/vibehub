@@ -15,6 +15,7 @@ export function StaffGate({ admin = false }: { admin?: boolean }) {
   if (auth.loading) return <div className="container page"><Loading label="Checking sign-in…" /></div>
   if (auth.error) return <div className="container page"><ErrorState error={auth.error} retry={auth.retry} /></div>
   if (!auth.account) return <Navigate to="/sign-in" state={{ returnTo: location.pathname }} replace />
+  if (auth.account.role === 'user') return <Navigate to="/my-apps" replace />
   if (admin && auth.account.role !== 'admin') return <Navigate to="/creator" replace />
   if (!admin && auth.account.role === 'admin') return <Navigate to="/admin" replace />
   return <Outlet />
@@ -46,7 +47,7 @@ export function StaffLayout({ admin = false }: { admin?: boolean }) {
             <NavLink end to="/admin">Applications</NavLink>
             <NavLink to="/admin/review">Review queue</NavLink>
             <NavLink to="/admin/categories">Categories</NavLink>
-            <NavLink to="/admin/creators">Creator access</NavLink>
+            <NavLink to="/admin/creators">Account access</NavLink>
           </> : <NavLink to="/creator">My applications</NavLink>}
         </nav>
         <div className="staff-session">

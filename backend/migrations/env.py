@@ -22,13 +22,24 @@ def run_migrations():
     engine = supplied_engine or engine_for(Settings())
     try:
         with engine.connect() as connection:
-            context.configure(
-                connection=connection,
-                target_metadata=models.Base.metadata,
-                render_as_batch=engine.dialect.name == "sqlite",
-            )
-            with context.begin_transaction():
-                context.run_migrations()
+            if engine.dialect.name == "sqlite":
+                # Batch changes to users must preserve the dependent sessions and listings.
+                connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+                connection.commit()
+                try:
+                    with connection.begin():
+                        connection.exec_driver_sql("BEGIN IMMEDIATE")
+                        context.configure(connection=connection, target_metadata=models.Base.metadata, render_as_batch=True)
+                        context.run_migrations()
+                        if connection.exec_driver_sql("PRAGMA foreign_key_check").first() is not None:
+                            raise RuntimeError("Migration would leave broken foreign keys.")
+                finally:
+                    connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+                    connection.commit()
+            else:
+                context.configure(connection=connection, target_metadata=models.Base.metadata)
+                with context.begin_transaction():
+                    context.run_migrations()
     finally:
         if supplied_engine is None:
             engine.dispose()

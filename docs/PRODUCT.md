@@ -32,6 +32,18 @@ creator.
 Inventory, Babylog, and Asset Management start as private drafts. They can be
 published after their metadata and working links are available.
 
+## v0.2 · Personal launcher
+
+My Apps gives an invited account a private place to register and launch apps
+it already uses. Users can connect a running app by address, link it to an
+optional catalog listing, and pin frequent shortcuts. Saved continues to
+hold public listings for later discovery. Existing apps keep their own
+authentication, hosting, and data.
+
+Measure how long it takes to add the first shortcut, whether a user can
+launch it from another permitted device, and whether each invited account
+sees only its own connections after a restart.
+
 ## Success metrics
 
 Use moderated sessions and a shared test log while building the MVP.

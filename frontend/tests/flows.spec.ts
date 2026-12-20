@@ -115,7 +115,7 @@ test('an admin can edit a draft and publish it; a guest can find, open, share an
     await expect(tab.getByRole('button', { name: 'Remove Household Calendar from saved apps' })).toHaveAttribute('aria-pressed', 'true')
     await tab.getByRole('link', { name: 'Saved', exact: true }).click()
     await expect(tab.getByRole('link', { name: 'Household Calendar', exact: true })).toBeVisible()
-    await expect(tab.getByRole('link', { name: 'Creator sign in' }).first()).toBeVisible()
+    await expect(tab.getByRole('link', { name: 'Sign in', exact: true }).first()).toBeVisible()
   } finally {
     await guest.close()
   }
@@ -141,20 +141,130 @@ test('public pages stay within the viewport at iPhone, tablet, and desktop width
   }
 })
 
-test('admin can add categories and invite or disable trusted creators', async ({ page }) => {
+test('admin can add categories and invite or disable regular test users', async ({ page }) => {
   await signIn(page)
   await page.getByRole('link', { name: 'Categories', exact: true }).click()
   await page.getByLabel('Name', { exact: true }).fill('Pets')
   await page.getByLabel('Short description').fill('Care and routines for pets')
   await page.getByRole('button', { name: 'Add category' }).click()
   await expect(page.getByRole('button', { name: 'Edit Pets' })).toBeVisible()
-  await page.getByRole('link', { name: 'Creator access' }).click()
-  await page.getByLabel('Display name').fill('Trusted Test Creator')
+  await page.getByRole('link', { name: 'Account access' }).click()
+  await page.getByLabel('Display name').fill('Trusted Test User')
   await page.getByLabel('Username').fill('trusted-test')
-  await page.getByLabel('Initial password').fill(`${password}-creator`)
-  await page.getByRole('button', { name: 'Create creator account' }).click()
+  await expect(page.getByLabel('Initial password')).toHaveAttribute('minlength', '1')
+  await page.getByLabel('Initial password').fill('x')
+  await expect(page.getByRole('combobox', { name: 'Role' })).toHaveValue('user')
+  await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('button', { name: 'Disable access' })).toBeVisible()
   await page.getByRole('button', { name: 'Disable access' }).click()
-  await expect(page.getByText('Creator access disabled.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Account access disabled.', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enable access' })).toBeVisible()
 })
+
+test('My Apps connects, launches and manages private shortcuts on desktop and mobile', async ({ page, context, request, browser }) => {
+  const slug = await publishedFixture(request, 'Catalog Shortcut Test')
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  const invite = await request.post(`${API}/admin/accounts`, {
+    headers: write, data: { username: 'launcher-user', display_name: 'Launcher Test User', password, role: 'user' },
+  })
+  expect(invite.status()).toBe(201)
+  await page.goto('/my-apps')
+  await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible()
+  await page.getByRole('main').getByRole('link', { name: 'Sign in' }).click()
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(/\/my-apps$/)
+
+  await page.setViewportSize({ width: 390, height: 850 })
+  await page.getByRole('link', { name: 'Add App', exact: true }).click()
+  await page.getByLabel('App name', { exact: true }).fill('Personal Library')
+  await page.getByLabel('App URL', { exact: true }).fill('http://localhost:9180')
+  await expect(page.getByText('Localhost and loopback addresses refer to the device opening the link.')).toBeVisible()
+  await page.getByText('Icon and optional details', { exact: true }).click()
+  await page.getByRole('combobox', { name: 'Icon' }).selectOption('box')
+  await page.getByRole('combobox', { name: 'Color' }).selectOption('mint')
+  await page.getByLabel('Location', { exact: true }).fill('Home lab')
+  await page.getByLabel('Description', { exact: true }).fill('Keep books and notes handy.')
+  await assertFits(page)
+  const screenshots = process.env.VIBEHUB_TEST_SCREENSHOTS
+  if (screenshots) await page.screenshot({ path: `${screenshots}/connect-mobile.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Add App', exact: true }).click()
+  await page.getByRole('button', { name: 'Pin Personal Library' }).click()
+  await expect(page.getByRole('region', { name: 'Pinned' }).getByRole('heading', { name: 'Personal Library' })).toBeVisible()
+
+  let referrer: string | undefined
+  await context.route('http://localhost:9180/', async route => {
+    referrer = (await route.request().allHeaders()).referer
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Test Library</h1>' })
+  })
+  const [tab] = await Promise.all([
+    context.waitForEvent('page'), page.getByRole('button', { name: 'Open Personal Library' }).click(),
+  ])
+  await expect(tab.getByRole('heading', { name: 'Test Library' })).toBeVisible()
+  expect(await tab.evaluate(() => window.opener)).toBeNull()
+  expect(referrer).toBeUndefined()
+  await tab.close()
+  await page.getByRole('button', { name: 'Actions for Personal Library' }).click()
+  await page.getByRole('link', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('App name', { exact: true }).fill('Family Library')
+  await page.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('heading', { name: 'Family Library' })).toBeVisible()
+
+  await page.goto(`/apps/${slug}`)
+  await page.getByRole('link', { name: 'Add to My Apps' }).click()
+  await expect(page.getByLabel('App name')).toHaveValue('Catalog Shortcut Test')
+  await expect(page.getByLabel('App URL')).toHaveValue('')
+  await page.getByRole('button', { name: 'Use public website' }).click()
+  await expect(page.getByLabel('App URL')).toHaveValue('https://planner.example.org/')
+  await page.getByRole('button', { name: 'Add App', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Catalog Shortcut Test' })).toBeVisible()
+  for (const width of [375, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    await assertFits(page)
+    if (screenshots && (width === 390 || width === 1440)) {
+      await page.screenshot({ path: `${screenshots}/my-apps-${width}.png`, fullPage: true })
+    }
+  }
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Pinned' }).getByRole('heading', { name: 'Family Library' })).toBeVisible()
+
+  const other = await browser.newContext()
+  try {
+    const second = await other.newPage()
+    await second.goto('/my-apps')
+    await second.getByRole('main').getByRole('link', { name: 'Sign in' }).click()
+    await second.getByLabel('Username').fill('launcher-user')
+    await second.getByLabel('Password', { exact: true }).fill(password)
+    await second.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(second.getByRole('heading', { name: 'Connect your first app' })).toBeVisible()
+  } finally {
+    await other.close()
+  }
+  await page.getByRole('button', { name: 'Unpin Family Library', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Pin Family Library', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Actions for Family Library' }).click()
+  page.once('dialog', async dialog => {
+    expect(dialog.message()).toContain('only removes the shortcut')
+    await dialog.accept()
+  })
+  await page.getByRole('button', { name: 'Remove from My Apps' }).click()
+  await expect(page.getByRole('heading', { name: 'Family Library' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'Account', exact: true }).first().click()
+  const preference = page.getByRole('checkbox', { name: 'Open My Apps after signing in' })
+  await preference.click()
+  await expect(page.getByText('Preference saved.')).toBeVisible()
+  await expect(preference).toBeChecked()
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click()
+  await page.goto('/sign-in')
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(/\/my-apps$/)
+  expect(errors).toEqual([])
+})
+
+async function assertFits(page: Page) {
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+}

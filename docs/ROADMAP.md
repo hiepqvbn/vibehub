@@ -7,7 +7,13 @@
 - Metadata and outbound access links for browser, download, and self-host use.
 - Initial drafts for Inventory, Babylog, and Asset Management.
 
-## v0.2 · Lower publishing friction
+## v0.2 · My Apps and runtime foundation
+
+- Owner-scoped connections for independently running apps, with pinning and launch history.
+- Trusted user accounts and a private launcher alongside the public catalog.
+- A proposal for optional packaging and managed hosting compatibility.
+
+## Next · Lower publishing friction
 
 - GitHub OAuth, optional metadata import, and release version updates.
 - Creator profiles and application requests with voting.
@@ -26,4 +32,4 @@
 ## Later
 
 Payments, donations, creator revenue sharing, and AI-assisted customization
-or discovery. Features beyond v0.1 are deferred.
+or discovery.

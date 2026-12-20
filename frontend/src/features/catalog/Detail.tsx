@@ -94,7 +94,10 @@ export function ListingView({ app, preview = false }: { app: AppDetailData; prev
               <Server size={17} aria-hidden="true" /> Self-host
             </a>
           )}
-          {!preview && <><SaveButton app={app} withText /><ShareButton slug={app.slug} /></>}
+          {!preview && <>
+            <Link className="button secondary" to={`/my-apps/new?catalog=${encodeURIComponent(app.slug)}`}>Add to My Apps</Link>
+            <SaveButton app={app} withText /><ShareButton slug={app.slug} />
+          </>}
         </div>
       </section>
 

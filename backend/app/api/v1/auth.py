@@ -1,19 +1,27 @@
 from fastapi import APIRouter, Request, Response
 
-from app.api.dependencies import CurrentUser, DB
-from app.schemas import AccountView, Login
+from app.api.dependencies import Actor, CurrentUser, DB
+from app import repositories as repo
+from app.schemas import AccountPreferences, Login, SessionAccount
 from app.services import accounts
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 COOKIE_PATH = "/api/v1"
 
 
-@router.get("/me", response_model=AccountView | None)
+@router.get("/me", response_model=SessionAccount | None)
 def current_account(user: CurrentUser):
     return user
 
 
-@router.post("/login", response_model=AccountView)
+@router.patch("/me", response_model=SessionAccount)
+def set_preferences(payload: AccountPreferences, db: DB, actor: Actor):
+    actor.start_in_my_apps = payload.start_in_my_apps
+    repo.commit(db)
+    return actor
+
+
+@router.post("/login", response_model=SessionAccount)
 def login(payload: Login, request: Request, response: Response, db: DB):
     settings = request.app.state.settings
     limit = request.app.state.login_limit

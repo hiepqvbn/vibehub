@@ -5,6 +5,9 @@ bookmark listings. Invited creators can prepare listings, and an administrator
 decides what appears in the catalog. App source code and release files stay
 with their creators on GitHub.
 
+**My Apps** is the private launcher for applications you already use. It
+supports existing apps on your Mac, Wi-Fi network, tailnet, or the web.
+
 ## Run locally on macOS
 
 Use Python 3.12 or newer and a supported Node.js version with npm
@@ -22,12 +25,37 @@ runs the database migrations. If your Python 3.12+ executable has a different
 name, run `make setup PYTHON=python3`.
 
 `make create-admin` prompts for a username, display name, and password in
-the terminal. Use at least 12 characters. The first administrator owns the
+the terminal. The first administrator owns the
 editable **Inventory**, **Babylog**, and **Asset Management** drafts.
 
-Open [VibeHub](http://127.0.0.1:5175) and choose **Creator sign in**. The API runs
+Open [VibeHub](http://127.0.0.1:5175) and choose **Sign in**. The API runs
 on port 8800. By default both servers listen on loopback. Use Ctrl+C in the terminal
 running `make dev` to stop them.
+
+## Connect your first app
+
+1. Sign in and open **My Apps**.
+2. Choose **Add App**, enter a name, and paste the address where the app is
+   already running. Pick an icon and color under **Icon and optional details** if desired.
+3. Save the shortcut. Select **Open** to launch the app in a new tab, or pin it
+   to keep it at the top. A catalog listing also offers **Add to My Apps**.
+
+Use **Account** to open My Apps automatically after future sign-ins. An admin
+can invite a regular user under **Account access**. Existing creator and admin
+accounts can already use My Apps. Public bookmarks stay under **Saved**.
+[Connections and privacy](docs/MY_APPS.md)
+
+## Test accounts
+
+Sign in as an admin and go to **Admin → Account access**, or run
+`make create-user` on the Mac to create a regular user. The terminal prompts
+for the password without echoing it. Use `make reset-password` to change an
+existing user's or admin's password and sign out their current sessions.
+
+The default password minimum is 12 characters. For disposable local testing,
+set `VIBEHUB_PASSWORD_MIN_LENGTH=1` in your ignored `.env` and restart
+VibeHub so the web form and CLI use the same minimum. Set the minimum back to
+12 and reset any short passwords when testing is done.
 
 ## Open VibeHub from another device on Wi-Fi
 
@@ -55,7 +83,7 @@ already running, choose a spare backend port with `VIBEHUB_BACKEND_PORT`.
 3. Save, open **Preview listing**, and check the text and links. Return to the
    editor and choose **Publish**. The listing gets a public catalog page at
    `/apps/{slug}` on your local instance.
-4. Choose **Feature app** if it belongs on the homepage. Use **Creator access**
+4. Choose **Feature app** if it belongs on the homepage. Use **Account access**
    to create invited accounts and **Review queue** to review their submissions.
 
 Creators can save a draft while they are collecting details. Editing a published
@@ -86,6 +114,8 @@ VIBEHUB_FRONTEND_PORT=5176 VIBEHUB_BACKEND_PORT=8801 make dev-demo
 | `make setup` | Install dependencies and migrate the database |
 | `make dev` | Start the catalog UI and API with local reload |
 | `make create-admin` | Create a local administrator interactively |
+| `make create-user` | Create a regular user interactively |
+| `make reset-password` | Reset an existing account's password and revoke its sessions |
 | `make seed-demo` | Add fictional listings to the separate demo database |
 | `make dev-demo` | Start the application using the demo database |
 | `make migrate` | Apply outstanding Alembic migrations |
@@ -119,6 +149,11 @@ database path, and run `make migrate`. Run Alembic authoring commands from
 `alembic revision --autogenerate -m "describe change"` and review the generated
 migration before applying it.
 
+The v0.2 migration adds the private instance table and expands invited roles.
+It preserves existing accounts, sessions, and catalog listings. Take a separate
+backup of `data/demo.sqlite3` if you also maintain a populated demo database.
+To return to v0.1, stop VibeHub and restore a pre-upgrade backup using v0.1 code.
+
 ## Troubleshooting
 
 - If a port is in use, set `VIBEHUB_FRONTEND_PORT` or `VIBEHUB_BACKEND_PORT`.
@@ -131,4 +166,4 @@ migration before applying it.
   sign in and check bookmarks on the original address. Bookmarks are scoped to
   the browser origin.
 
-[Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Reuse assessment](docs/REUSE.md)
+[Product](docs/PRODUCT.md) · [Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md) · [Reuse assessment](docs/REUSE.md) · [Proposed App Specification](docs/VIBEHUB_APP_SPEC.md) · [Creator integration prompt](docs/CREATOR_INTEGRATION_PROMPT.md)

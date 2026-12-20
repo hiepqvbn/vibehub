@@ -1,4 +1,4 @@
-import type { AppStatus, IconKey, Method, Platform, Transition } from './api/contracts'
+import type { AppStatus, IconKey, InstanceColor, InstanceIcon, Method, Platform, Transition } from './api/contracts'
 
 export const searchPlaceholder = 'What do you need help with?'
 
@@ -21,4 +21,12 @@ export const transitions: Record<Transition, string> = {
 export const categoryIcons: Record<IconKey, string> = {
   home: 'Home', wallet: 'Wallet', checklist: 'Checklist', heart: 'Heart',
   book: 'Book', palette: 'Palette', tools: 'Tools',
+}
+export const connectionIcons: Record<InstanceIcon, string> = {
+  initials: 'Initials', catalog: 'Catalog icon', box: 'Box', heart: 'Heart',
+  wallet: 'Wallet', photos: 'Photos', video: 'Video', tools: 'Tools',
+}
+
+export const connectionColors: Record<InstanceColor, string> = {
+  indigo: 'Indigo', blue: 'Blue', mint: 'Mint', rose: 'Rose', amber: 'Amber', slate: 'Slate',
 }

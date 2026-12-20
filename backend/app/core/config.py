@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     data_dir: Path = ROOT / "data"
     database_url: SecretStr | None = None
     session_hours: int = Field(default=12, ge=1, le=72)
+    password_min_length: int = Field(default=12, ge=1, le=128)
 
     @field_validator("lan_ip", mode="before")
     @classmethod

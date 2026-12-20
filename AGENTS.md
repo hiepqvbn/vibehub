@@ -13,6 +13,12 @@
 - Enforce authorization on the backend. Keep credentials and local databases
   out of Git. Validate URLs, render metadata as plain text, and keep app source
   and releases in their creator repositories.
+- Scope every My Apps operation to the authenticated owner, including for
+  admins. Keep private instance fields out of the catalog, account management,
+  and application logs. Open external apps through the browser. Keep URL
+  fetching, process execution, and lifecycle management out of the backend.
+- Back up populated SQLite databases before migrations and verify preservation
+  of existing accounts, sessions, and listings across schema upgrades.
 - Only publish real listings with reviewed metadata and working links.
   Never introduce fake engagement or placeholder production content.
   Explicitly seed fictional examples into the separate demo database.

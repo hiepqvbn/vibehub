@@ -1,4 +1,5 @@
-export type Role = 'admin' | 'creator'
+export type InvitedRole = 'user' | 'creator'
+export type Role = 'admin' | InvitedRole
 export type IconKey = 'home' | 'wallet' | 'checklist' | 'heart' | 'book' | 'palette' | 'tools'
 export type Platform = 'web' | 'ios' | 'android' | 'macos' | 'windows' | 'linux'
 export type Method = 'browser' | 'download' | 'self_host'
@@ -19,6 +20,43 @@ export interface AccountInput {
   username: string
   display_name: string
   password: string
+}
+
+export interface SessionAccount extends Account {
+  start_in_my_apps: boolean
+}
+
+export type InstanceIcon = 'initials' | 'catalog' | 'box' | 'heart' | 'wallet' | 'photos' | 'video' | 'tools'
+export type InstanceColor = 'indigo' | 'blue' | 'mint' | 'rose' | 'amber' | 'slate'
+
+export interface InstanceInput {
+  display_name: string
+  launch_url: string
+  description: string | null
+  location_label: string | null
+  installed_version: string | null
+  application_slug: string | null
+  icon: InstanceIcon
+  color: InstanceColor
+}
+
+export interface InstanceCardData {
+  id: number
+  display_name: string
+  description: string | null
+  location_label: string | null
+  icon: InstanceIcon
+  color: InstanceColor
+  runtime_type: 'external'
+  is_pinned: boolean
+  catalog_icon_url: string | null
+  catalog_icon: IconKey | null
+  last_opened_at: string | null
+  created_at: string
+}
+
+export interface InstanceDetail extends InstanceCardData, InstanceInput {
+  updated_at: string
 }
 
 export interface CategoryInput {
