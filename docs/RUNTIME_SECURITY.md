@@ -10,7 +10,7 @@ Docker Desktop, and the approved images.
 The web backend calls the agent over a Unix socket. The agent directory has
 owner-only access, the socket and token are owner-only, and each request
 presents the local token. The control socket has a fixed schema for package
-queries and instance operations. The Docker socket is used by the agent
+queries, candidate review and approval, and instance operations. The Docker socket is used by the agent
 process and stays outside the web server and both application containers.
 
 The web API gates management on the explicitly configured account, the local
@@ -18,6 +18,27 @@ catalog, and a loopback request to VibeHub at `127.0.0.1`. Staff roles alone
 give no managed permissions. Every operation checks the instance owner.
 Public catalog, account-management responses, and runtime request logs omit
 private instance configuration and Docker identifiers.
+
+Browser package approval is opt-in on both the web server and the loopback
+agent. Package operations in Admin Console also require the Admin role.
+Candidate files live in the agent's owner-only runtime directory and come
+from the terminal preparation command. The browser supplies an opaque ID,
+the matching review token, and explicit confirmation. The agent rechecks
+the reviewed manifest and immutable application and relay images before
+approval. Candidate requests have no fields for paths, image references,
+commands, mounts, environment overrides, or container settings.
+
+For tracked creator builds, the web backend reads public GitHub workflow and
+artifact metadata at the saved commit. The operator downloads the ZIP and
+stages it from the Mac terminal. The terminal checks the ZIP digest and image
+metadata, then a separate terminal command registers the exact local image
+approval. The reviewed creator controls the source and workflow. The ZIP and
+image checks tie the local review to that workflow run. Studio exposes the
+review to the owner and the Admin Console exposes it for catalog-shared
+listings. Install requests check the listing scope and resolve the selected
+package by its durable application association or the legacy approved slug.
+The catalog stores package UUID references and the agent retains executable
+package authority.
 
 The agent checks its records, generated names, image IDs, and Docker labels
 before acting. It uses dedicated local named volumes and exact container

@@ -36,6 +36,8 @@ owner-only Studio data, and material explicitly shared with moderation.
 | `users` and `login_sessions` | Viber and Admin accounts, password hashes, preferences, and expiring session digests |
 | `categories` | Stable category slugs, display names, icons, and ordering |
 | `applications` | Listing metadata, owner, stable slug, visibility, review status, and revision |
+| `application_sources` | Owner-confirmed GitHub identity, inspected commit, declared manifest version, and release tag |
+| `application_packages` | Reviewed associations between application IDs and opaque approved package UUIDs |
 | `saved_applications` | Unique account and application pairs with save timestamps |
 | `app_instances` | Personal shortcuts and managed installations with optional references to an application and package |
 | Runtime approval and resource registry | Exact approved image IDs, manifests, and resource ownership, managed by the local agent |
@@ -65,8 +67,9 @@ imports legacy bookmarks for the current profile.
 - `/manage/apps` is the owner-only Studio API for all authenticated accounts.
   Admin moderation uses `/admin/apps` and the catalog visibility scope.
 - `/manage/imports` previews public GitHub metadata and supplied manifests
-  for authenticated Studio users. Saving through `/manage/apps` creates the
-  private draft.
+  for authenticated Studio users. An owner-bound expiring preview ID
+  selects the exact report. Saving through `/manage/apps` creates a draft
+  or applies explicitly selected fields to an owned listing.
 - `/me/saved` and `/me/apps` resolve records from the authenticated owner.
 - `/admin` exposes the account directory, categories, aggregate statistics,
   active settings, and operator-restricted runtime information.
@@ -79,10 +82,11 @@ separate rate limit. Public URLs are validated and listing metadata renders
 as plain text. Studio previews use the same rendering.
 
 Studio import uses authenticated same-origin POST requests. The GitHub adapter
-uses rate-limited, time-bounded reads to `api.github.com` for the submitted
-repository's metadata, full release, and root manifest. The shared YAML
-validator accepts bounded text in memory. Reports identify manifest checks and
-leave engine, image, and readiness verification to their existing procedures.
+uses rate-limited, time-bounded reads to `api.github.com` for repository
+metadata, the default branch's commit SHA, the root manifest at that SHA,
+and release metadata. Reports preserve these observations independently of
+listing version and approved image ID. The shared YAML validator accepts
+bounded text in memory. [Application identity](APP_IDENTITY.md)
 [GitHub contents API](https://docs.github.com/en/rest/repos/contents#get-repository-content)
 
 Opening an instance resolves its destination only for the owner through
@@ -102,12 +106,21 @@ images, isolated networks, loopback relays, and dedicated volumes. Each
 installation saves a reservation before Docker work so retrying an install
 request reuses the reservation.
 
-A package can link to a stable listing slug whether the listing is public
-or belongs to the installing operator privately. Approvals without a usable
-listing link remain selectable as standalone packages. Restricted package
-responses omit slugs that the requester cannot access. Metadata edits and
-listing archives retain existing instance and storage records.
-[Runtime security](RUNTIME_SECURITY.md)
+The catalog resolves approved UUIDs through the application ID. An explicit
+legacy slug on an older approval can still resolve a listing and can be
+recorded as a durable association in Admin Console. Install requests check
+both the package relationship and visibility for the current session.
+Unlinked standalone approvals remain selectable in My Apps. Explore uses a
+single package snapshot per eligible catalog request to compute availability.
+Catalog reads work when that snapshot is unavailable.
+
+The agent optionally accepts candidate review and approval requests from
+the same private socket. The Admin API also requires local operator
+eligibility. Candidates originate in the agent's private staging records
+after a terminal operator validates a local manifest and images. The agent
+checks the review token and immutable IDs before recording an approval.
+Catalog association and publication remain separate actions.
+[Runtime security](RUNTIME_SECURITY.md) · [Package approval](PACKAGE_APPROVAL.md)
 
 ## Schema upgrades
 

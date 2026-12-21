@@ -112,7 +112,7 @@ export function ListingForm({ data: app, categoryId, categories, busy, onSave, o
           </div>
         </section>
         <section className="editor-panel" aria-labelledby="listing-access">
-          <h2 id="listing-access">Using the app</h2>
+          <h2 id="listing-access">Distribution</h2>
           <div className="form-stack">
             <fieldset className="platform-field">
               <legend>Supported platforms</legend>
@@ -134,7 +134,7 @@ export function ListingForm({ data: app, categoryId, categories, busy, onSave, o
             ))}
             <label className="field"><span>Installation instructions</span>
               <textarea name="installation_guide" rows={4} maxLength={9000} defaultValue={app?.installation_guide} />
-              <small>Plain text. A self-host listing also needs a GitHub repository link.</small>
+              <small>For self-hosting, provide a setup guide URL or pair these instructions with a GitHub repository.</small>
             </label>
             <label className="field"><span>Data storage & privacy</span>
               <textarea name="privacy_information" rows={3} maxLength={2500} defaultValue={app?.privacy_information} />

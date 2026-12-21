@@ -8,7 +8,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, UUID4, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, TypeAdapter, UUID4, ValidationError
+
+from .manifest import Architecture, Manifest, Profile
 
 MAX_REQUEST = 8192
 MAX_RESPONSE = 262144
@@ -17,10 +19,12 @@ UNAVAILABLE = "The local runtime agent is unavailable. Start it on this Mac and 
 DOCKER_OFFLINE = "Docker Desktop is unavailable. Start it and try again."
 
 State = Literal[
-    "installing", "starting", "running", "stopped", "unhealthy", "error", "unavailable", "removing", "removed",
+    "installing", "starting", "checking_readiness", "running", "stopped", "unhealthy", "error",
+    "unavailable", "removing", "removed",
 ]
 DesiredState = Literal["running", "stopped", "removed"]
 Lifecycle = Literal["start", "stop", "restart", "recreate", "remove"]
+Digest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
 
 
 class Message(BaseModel):
@@ -28,7 +32,7 @@ class Message(BaseModel):
 
 
 class Query(Message):
-    operation: Literal["status", "packages"]
+    operation: Literal["status", "packages", "candidates"]
 
 
 class Inspect(Message):
@@ -47,7 +51,19 @@ class Measure(Message):
     instance_id: UUID4
 
 
-Command = Annotated[Query | Inspect | Action | Measure, Field(discriminator="operation")]
+class InspectPackage(Message):
+    operation: Literal["inspect_package", "inspect_candidate"]
+    id: UUID4
+
+
+class ApproveCandidate(Message):
+    operation: Literal["approve_candidate"] = "approve_candidate"
+    id: UUID4
+    review_token: Digest
+    confirmed: Literal[True]
+
+
+Command = Annotated[Query | Inspect | Action | Measure | InspectPackage | ApproveCandidate, Field(discriminator="operation")]
 
 
 class Request(Message):
@@ -70,6 +86,31 @@ class PackageSummary(Message):
     authentication: Literal["none", "standalone"]
     available: bool
     reason: str | None = None
+    staged: bool = False
+    storage_count: int | None = None
+
+
+class PackageReview(Message):
+    id: UUID4
+    manifest: Manifest
+    profile: Profile
+    architecture: Architecture
+    image_id: Digest
+    relay_image_id: Digest
+    manifest_digest: Digest | None = None
+    review_token: Digest | None = None
+
+
+class CandidateSummary(Message):
+    id: UUID4
+    name: str
+    version: str
+    architecture: Architecture
+
+
+class Candidates(Message):
+    enabled: bool
+    items: list[CandidateSummary] = Field(default_factory=list)
 
 
 class Packages(Message):

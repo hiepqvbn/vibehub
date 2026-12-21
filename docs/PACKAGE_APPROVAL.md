@@ -1,11 +1,77 @@
 # Approve a local package
 
 Package approval gives the configured local operator an **Install** action
-for a reviewed image. It is separate from publishing a catalog listing.
-Approve from the Mac terminal after reviewing the application, its image,
-and the manifest's storage, network, and authentication requirements.
+for a reviewed image. Publication has its own review. Review the manifest's
+storage, network, and authentication requirements alongside both exact
+local images.
 
-## Validate and register
+## Associate an existing approval
+
+Open **Admin Console → Packages** as the configured loopback operator with
+the Admin role. Inspect the approved package, select an application, confirm
+the relationship, and choose **Associate package**. You can select one of
+your own active Studio listings or a listing already shared for moderation.
+A package UUID has one association. An application can link several
+approved versions. Existing slug links remain usable and can be confirmed in
+the console. [Application identity](APP_IDENTITY.md)
+
+## Prepare a candidate for browser approval
+
+The Mac operator can set `VIBEHUB_RUNTIME_GUI_APPROVAL=true` in the ignored
+`.env` and restart the web and agent processes, using the loopback-only
+local catalog. The agent reads candidates exclusively from its private
+runtime directory. Prepare each candidate in the terminal after reviewing
+and making both images available on the local engine.
+
+```sh
+cd backend
+../.venv/bin/python -m runtime_agent prepare-package /path/to/vibehub.yaml \
+  --image notebook:reviewed \
+  --relay-base your-reviewed-python-base:local \
+  --profile local
+```
+
+Open **Admin Console → Packages → Review prepared package**. Check the
+manifest, app version, architecture, permissions, and exact local image
+IDs. Confirm the review and select **Approve package**. The agent compares
+the reviewed candidate, checks both images again by immutable ID, and saves
+the approval. Changes require a new review. Then associate the package
+under **Approved packages**. The agent only inspects images during
+preparation and approval.
+
+## Stage and approve a creator build
+
+Refresh the listing's build in Studio and download the ZIP for the local
+Docker engine's architecture. Use the original ZIP from the successful
+GitHub Actions run shown in Studio. From `backend/` in the loopback-only
+local catalog environment, run the following with the listing's Studio slug.
+
+```sh
+../.venv/bin/python -m runtime_agent stage-package my-notebook /path/to/vibehub-arm64.zip
+```
+
+Staging compares the ZIP with the digest GitHub reports for that run and
+checks the image's source, commit, manifest digest, and architecture. It
+loads the single untagged image and inspects its local runtime configuration.
+The operator can review the result under **Package review** in Studio without
+starting a container. Use **Refresh build** to update the open Studio page
+after the terminal action.
+
+Review the creator's workflow and source, the pinned manifest, and the local
+image. Approve the exact local ID shown by staging and use a reviewed local
+Python relay base.
+
+```sh
+../.venv/bin/python -m runtime_agent approve-staged-package my-notebook \
+  --image sha256:EXACT_STAGED_ID \
+  --relay-base your-reviewed-python-base:local --approve
+```
+
+The new staged artifact needs its own approval. Earlier approved versions
+retain their durable associations and existing installations keep their
+exact images and volumes. Readiness is checked during installation.
+
+## Validate and register a standalone image
 
 From `backend/`, validate the manifest by itself.
 
@@ -45,11 +111,9 @@ archive of that exact image ID to make the original package usable again.
 The registry never pulls or builds an image. The web install request only
 selects an approved package and supplies an optional display name.
 
-Use `--catalog-slug` to link the approval to a Studio listing owned by the
-configured operator or a published catalog page. Standalone approvals
-appear under **My Apps → Add App → Install from Studio → Available
-packages**. Keep the production catalog limited to reviewed listings with
-working links.
+Use **Admin Console → Packages** to associate new approvals. The terminal
+option `--catalog-slug` remains available for legacy workflows. An approved
+unlinked standalone package appears under **Available packages** in My Apps.
 
 ## Review the application contract
 
@@ -67,3 +131,8 @@ are optional for private local testing. Obtain explicit usage rights from
 the creator before future public distribution or commercial hosting.
 Keep the image and application source with their creator.
 [Manifest specification](VIBEHUB_APP_SPEC.md)
+
+Building, loading, and preparing trusted local images still require the Mac
+operator. The existing GitHub ZIP handoff uses terminal staging and approval.
+A later trusted distribution workflow could replace the ZIP handoff and
+manual image loading with reviewed registry retrieval.

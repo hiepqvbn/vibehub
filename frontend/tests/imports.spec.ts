@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { ImportPreview } from '../src/api/contracts'
+import type { ImportPreview, PackageRelease } from '../src/api/contracts'
 
 const repository = 'https://github.com/example-org/viber-notes'
 const manifest = `spec_version: "0.1"
@@ -42,6 +42,10 @@ async function joinStudio(page: Page, username: string) {
 
 test('a Viber reviews a GitHub preview before saving a private Studio draft', async ({ page }) => {
   await joinStudio(page, 'github-importer')
+  const commit = 'a'.repeat(40)
+  const digest = 'sha256:' + 'b'.repeat(64)
+  const image = 'sha256:' + 'c'.repeat(64)
+  const source = { repository_url: repository, commit, profile: 'local' as const, manifest_digest: digest, build_issue: null }
   const preview: ImportPreview = {
     draft: {
       name: 'Viber Notes', short_description: 'Keep your reading notes together.',
@@ -52,18 +56,46 @@ test('a Viber reviews a GitHub preview before saving a private Studio draft', as
     },
     homepage: 'https://notes.example.org/',
     report: {
-      profile: 'local', status: 'missing', manifest: null,
-      checks: [{ label: 'Repository manifest', status: 'unverified', detail: 'The default branch has no root vibehub.yaml to inspect.' }],
+      profile: 'local', status: 'ready_for_review', manifest: null,
+      checks: [{ label: 'Manifest validation', status: 'passed', detail: 'Valid VibeHub manifest version 0.1.' }],
     },
-    notices: [],
+    notices: [], source, preview_id: 'c88ceb02-e7dc-4a18-b650-95d533dd1290', existing: [], linkable: [],
+    repository: { repository_url: repository, repository_id: 123456, commit, manifest_version: '2.0.1', release_tag: 'v2.0.1' },
+  }
+  const release: PackageRelease = {
+    source, manifest: {
+      spec_version: '0.1', app: { id: 'org.example.viber-notes', version: '2.0.1' }, package: { architectures: ['arm64'] },
+      http: { internal_port: 8000, health_path: '/health' }, storage: [{ path: '/data/entries' }],
+    },
+    build: { status: 'waiting', run_id: null, artifacts: [] }, stage: null, status: 'awaiting_image',
   }
   await page.route('**/api/v1/manage/imports/github', async route => {
     expect(route.request().postDataJSON()).toEqual({ repository_url: repository, profile: 'local' })
     await route.fulfill({ json: preview })
   })
+  await page.route('**/api/v1/manage/apps', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    const { preview_id, separate_import, ...draft } = route.request().postDataJSON()
+    expect(preview_id).toEqual(preview.preview_id)
+    expect(separate_import).toBe(false)
+    const response = await route.fetch({ postData: draft })
+    await route.fulfill({ response, json: { ...await response.json(), package_release: release } })
+  })
+  await page.route(/\/manage\/apps\/\d+$/, async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), package_release: release } })
+  })
+  await page.route('**/package/refresh', async route => {
+    const artifact = { id: 12, architecture: 'arm64' as const, digest }
+    release.build = { status: 'artifact_ready', run_id: 10, artifacts: [artifact] }
+    release.stage = { run_id: 10, artifact, image_id: image }
+    release.status = 'awaiting_approval'
+    await route.fulfill({ json: release })
+  })
   await page.getByLabel('GitHub repository URL', { exact: true }).fill(repository)
   await page.getByRole('button', { name: 'Preview GitHub import' }).click()
-  await expect(page.getByText('Manifest missing', { exact: true })).toBeVisible()
+  await expect(page.getByText('Manifest ready for review', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: commit })).toHaveAttribute('href', `${repository}/commit/${commit}`)
   await expect(page.getByRole('heading', { name: 'Viber Notes', exact: true })).toBeVisible()
   expect(await (await page.request.get('/api/v1/manage/apps')).json()).toEqual([])
 
@@ -78,6 +110,18 @@ test('a Viber reviews a GitHub preview before saving a private Studio draft', as
   await page.getByLabel('App name', { exact: true }).fill('My Reading Notes')
   await page.getByRole('button', { name: 'Save draft' }).click()
   await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible()
+  await expect(page.getByText('Listing review · Draft', { exact: true })).toBeVisible()
+  const review = page.getByRole('region', { name: 'Package review' })
+  await expect(review.getByText('Waiting for GitHub Actions')).toBeVisible()
+  await review.getByRole('button', { name: 'Refresh build' }).click()
+  await expect(review.getByText('Awaiting terminal approval')).toBeVisible()
+  await expect(review.getByText(image, { exact: true })).toBeVisible()
+  await expect(review.getByRole('link', { name: 'Download Linux arm64 ZIP' })).toHaveAttribute('href', `${repository}/actions/runs/10/artifacts/12`)
+  await expect(page.getByRole('link', { name: 'Install privately' })).toHaveCount(0)
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
   expect((await page.request.get('/api/v1/apps/my-reading-notes')).status()).toBe(404)
   await page.getByRole('link', { name: 'Check compatibility' }).click()
   await expect(page.getByRole('heading', { name: 'Check compatibility' })).toBeVisible()
@@ -85,6 +129,7 @@ test('a Viber reviews a GitHub preview before saving a private Studio draft', as
   await page.getByRole('button', { name: 'Preview GitHub import' }).click()
   await expect(page.getByRole('heading', { name: 'Compatibility report' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Review draft' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Track this commit' })).toBeVisible()
   await page.getByRole('link', { name: 'Back to listing' }).click()
   await expect(page.getByRole('heading', { name: 'My Reading Notes' })).toBeVisible()
 })

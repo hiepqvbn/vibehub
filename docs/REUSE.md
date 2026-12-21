@@ -47,6 +47,12 @@ the catalog or any future distribution.
 [Docker SDK license](https://github.com/docker/docker-py/blob/main/LICENSE) ·
 [PyYAML license](https://github.com/yaml/pyyaml/blob/main/LICENSE)
 
+The creator workflow template calls the MIT-licensed GitHub checkout and
+artifact upload Actions at pinned upstream revisions. It uses PyYAML for
+reading the recipe. VibeHub uses its existing manifest validator for review.
+[Checkout license](https://github.com/actions/checkout/blob/v6.0.3/LICENSE) ·
+[Upload artifact license](https://github.com/actions/upload-artifact/blob/v7.0.1/LICENSE)
+
 ## Homepage artwork prompt
 
 The built-in image generation tool produced

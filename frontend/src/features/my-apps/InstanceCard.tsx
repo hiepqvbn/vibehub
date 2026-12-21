@@ -125,7 +125,7 @@ export function InstanceCard({ app, refresh, refreshing }: { app: InstanceCardDa
   }
 
   return (
-    <article className="connection-card">
+    <article className="connection-card" id={`installation-${app.id}`} tabIndex={-1}>
       <div className="connection-header">
         <ConnectionIcon app={app} />
         <div className="connection-title"><h3>{title}</h3>{subtitle && <p>{subtitle}</p>}</div>

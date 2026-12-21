@@ -1,13 +1,15 @@
 from fastapi import APIRouter, Depends, Request, Response
+from pydantic import UUID4
 
 from app import repositories as repo
 from app.api.dependencies import Admin, DB, RuntimeAccess, require_admin
-from app.instance_schemas import InstallOptions
+from app.import_schemas import ImportTarget
 from app.schemas import (
     AccessInput, AccountView, AdminSettings, AppUpdate, CategoryInput, CategoryView, CreateAccountInput,
     FeatureInput, ManagedApp, ManagedCard, ModerationTransition, PasswordPolicy, RoleInput,
 )
-from app.services import accounts, categories, listings, managed, operations
+from app.services import accounts, categories, listings, operations, package_admin
+from runtime_agent.protocol import PackageReview
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
@@ -32,8 +34,29 @@ def overview(db: DB, actor: Admin, access: RuntimeAccess) -> operations.Overview
 
 
 @router.get("/packages")
-def packages(db: DB, actor: Admin, access: RuntimeAccess) -> InstallOptions:
-    return managed.install_options(db, actor, access)
+def packages(db: DB, actor: Admin, access: RuntimeAccess) -> package_admin.PackageConsole:
+    return package_admin.console(db, actor, access)
+
+
+@router.get("/packages/{package_id}")
+def inspect_package(package_id: UUID4, access: RuntimeAccess) -> PackageReview:
+    return package_admin.inspect(access, package_id)
+
+
+@router.get("/packages/candidates/{candidate_id}")
+def inspect_candidate(candidate_id: UUID4, access: RuntimeAccess) -> PackageReview:
+    return package_admin.inspect(access, candidate_id, candidate=True)
+
+
+@router.post("/packages/candidates/{candidate_id}/approve")
+def approve_candidate(candidate_id: UUID4, payload: package_admin.CandidateApprovalInput, access: RuntimeAccess) -> PackageReview:
+    return package_admin.approve(access, candidate_id, payload)
+
+
+@router.put("/packages/{package_id}/application")
+def associate_package(package_id: UUID4, payload: package_admin.AssociationInput,
+                      db: DB, actor: Admin, access: RuntimeAccess) -> ImportTarget:
+    return package_admin.associate(db, actor, access, package_id, payload)
 
 
 @router.get("/infrastructure")
@@ -70,17 +93,17 @@ def list_apps(db: DB) -> list[ManagedCard]:
 
 @router.get("/apps/{app_id}")
 def get_app(app_id: int, db: DB) -> ManagedApp:
-    return listings.managed_detail(repo.require_listing(db, repo.moderation_apps(), app_id))
+    return listings.managed_detail(repo.require_listing(db, repo.moderation_apps(), app_id), include_inspection=False)
 
 
 @router.put("/apps/{app_id}")
-def edit_app(app_id: int, payload: AppUpdate, db: DB) -> ManagedApp:
-    return listings.update(db, repo.require_listing(db, repo.moderation_apps(), app_id), payload, moderation=True)
+def edit_app(app_id: int, payload: AppUpdate, db: DB, access: RuntimeAccess) -> ManagedApp:
+    return listings.update(db, repo.require_listing(db, repo.moderation_apps(), app_id), payload, moderation=True, access=access)
 
 
 @router.post("/apps/{app_id}/transition")
-def change_status(app_id: int, payload: ModerationTransition, db: DB) -> ManagedApp:
-    return listings.moderate(db, repo.require_listing(db, repo.moderation_apps(), app_id), payload)
+def change_status(app_id: int, payload: ModerationTransition, db: DB, access: RuntimeAccess) -> ManagedApp:
+    return listings.moderate(db, repo.require_listing(db, repo.moderation_apps(), app_id), payload, access)
 
 
 @router.patch("/apps/{app_id}/featured")

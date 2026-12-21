@@ -5,7 +5,7 @@ from urllib.parse import unquote_plus
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, UUID4
 
-from app.schemas import Icon, Input, Slug, http_url
+from app.schemas import CategoryView, Icon, Input, Slug, http_url
 from runtime_agent.protocol import Availability, PackageSummary, RuntimeView
 
 InstanceIcon = Literal["initials", "catalog", "box", "heart", "wallet", "photos", "video", "tools"]
@@ -52,6 +52,11 @@ class InstallInput(Input):
     package_id: UUID4
     install_key: UUID4
     display_name: str | None = Field(default=None, max_length=90)
+    application_id: int | None = Field(default=None, gt=0)
+
+
+class InstallStatusInput(Input):
+    install_key: UUID4
 
 
 class InstanceCard(BaseModel):
@@ -79,11 +84,22 @@ class InstanceDetail(InstanceCard):
     updated_at: datetime
 
 
+class InstallListing(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    icon_url: str | None
+    category: CategoryView | None
+
+
 class InstallOptions(BaseModel):
     enabled: bool = False
     reason: str | None = None
     availability: Availability | None = None
     approved_packages: int | None = None
+    application: InstallListing | None = None
+    installable_applications: list[int] = Field(default_factory=list)
     packages: list[PackageSummary] = Field(default_factory=list)
     instances: list[InstanceCard] = Field(default_factory=list)
 

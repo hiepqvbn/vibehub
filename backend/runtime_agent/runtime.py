@@ -7,8 +7,10 @@ from .docker_host import (
     port_is_free, timestamp,
 )
 from .protocol import (
-    Action, AgentError, Availability, Inspect, Measure, Packages, PackageSummary, Query, Snapshot, State,
+    Action, AgentError, ApproveCandidate, Availability, Command, Inspect, InspectPackage, Measure, Packages,
+    PackageSummary, Query, Snapshot, State,
 )
+from . import preparation
 from .store import Approval, Record, Store, now
 
 NOT_INSTALLED = "Installation has not finished. Choose Start to try again."
@@ -19,7 +21,7 @@ RESERVED_PORTS = {5175, 8800, 8787, 18787, 18788}
 
 
 class Runtime:
-    def __init__(self, store: Store, namespace: str, docker_socket, ports: range, excluded: set[int]):
+    def __init__(self, store: Store, namespace: str, docker_socket, ports: range, excluded: set[int], *, gui_approval=False):
         self.store = store
         self.namespace = namespace
         self.docker_socket = docker_socket
@@ -27,16 +29,30 @@ class Runtime:
         self.excluded = RESERVED_PORTS | excluded
         self.mutation = Lock()
         self.pending: tuple[UUID, State] | None = None
+        self.gui_approval = gui_approval
 
-    def dispatch(self, command: Query | Inspect | Measure | Action):
+    def dispatch(self, command: Command):
         if isinstance(command, Query):
             if command.operation == "status":
                 return self.availability()
+            if command.operation == "candidates":
+                return preparation.list_candidates(self.store, self.gui_approval)
             return self.packages()
         if isinstance(command, Inspect):
             return self.inspect(command.ids)
         if isinstance(command, Measure):
             return self.measure(command.instance_id)
+        if isinstance(command, InspectPackage) and command.operation == "inspect_package":
+            package = self.require_package(command.id)
+            if not package.approved:
+                raise AgentError(404, "This package is not locally approved.")
+            return preparation.review_package(package)
+        if isinstance(command, (InspectPackage, ApproveCandidate)):
+            if not self.gui_approval:
+                raise AgentError(403, "Package approval in VibeHub is disabled on this Mac.")
+            if isinstance(command, InspectPackage):
+                return preparation.require(self.store, command.id).review()
+            return preparation.approve(self.store, self.docker_socket, command)
         return self.act(command)
 
     def availability(self) -> Availability:
@@ -68,6 +84,7 @@ class Runtime:
         return PackageSummary(
             id=package.id, app_id=app.id, name=app.name, version=app.version, catalog_slug=package.catalog_slug,
             authentication=package.manifest.local_authentication(package.profile), available=reason is None, reason=reason,
+            staged=package.artifact_digest is not None, storage_count=len(package.manifest.storage),
         )
 
     def require_package(self, id: UUID) -> Approval:
@@ -205,6 +222,7 @@ class Runtime:
                 except (AgentError, *DOCKER_ERRORS):
                     resources.cleanup_networks()
                     raise
+                self.pending = (record.id, "checking_readiness")
                 return self.wait_ready(resources)
         except (AgentError, *DOCKER_ERRORS) as error:
             return self.failed(record, error, save=True)
@@ -270,6 +288,7 @@ class Runtime:
         new_app = app is None
         if new_app:
             app = resources.create_app(mounts)
+        self.pending = (resources.record.id, "starting")
         try:
             if app.status != "running":
                 app.start()

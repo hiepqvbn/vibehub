@@ -1,6 +1,6 @@
 import type {
-  AppStatus, CheckStatus, CompatibilityStatus, IconKey, InstanceColor, InstanceIcon, ManifestProfile,
-  Method, Platform, Role, RuntimeState, Transition,
+  AppStatus, BuildStatus, CheckStatus, CompatibilityStatus, HostingStatus, IconKey, InstanceColor, InstanceIcon, ManifestProfile,
+  Method, PackageStatus, Platform, Role, RuntimeState, Transition,
 } from './api/contracts'
 
 export const searchPlaceholder = 'What do you need help with?'
@@ -10,7 +10,7 @@ export const platforms: Record<Platform, string> = {
 }
 
 export const methods: Record<Method, string> = {
-  browser: 'Browser', download: 'Download', self_host: 'Self-host',
+  browser: 'Browser', download: 'Download', source: 'GitHub', self_host: 'Self-host', managed: 'Managed hosting',
 }
 
 export const statuses: Record<AppStatus, string> = {
@@ -30,6 +30,29 @@ export const navigation = {
 }
 
 export const studioImport = 'Import application'
+
+export const packageReview = {
+  title: 'Package review', listing: 'Listing review', track: 'Track this commit', refresh: 'Refresh build',
+  installPrivately: 'Install privately', commit: 'Source commit', manifest: 'Pinned manifest',
+  architecture: 'Architecture', image: 'Local image ID', stageHelp: 'Mac terminal commands',
+}
+
+export const packageStatuses: Record<PackageStatus, string> = {
+  untracked: 'No tracked build', awaiting_image: 'Awaiting local image',
+  awaiting_approval: 'Awaiting terminal approval', approved: 'Approved locally',
+}
+
+export const hostingStatuses: Record<HostingStatus, string> = {
+  unchecked: 'Compatibility unchecked', source_only: 'Source only', manifest_missing: 'Manifest missing',
+  issues: 'Compatibility issues', check_unavailable: 'Compatibility check unavailable',
+  package_review: 'Ready for package review', awaiting_approval: 'Awaiting package review', approved: 'Approved',
+  installable: 'Installable', unavailable: 'Temporarily unavailable',
+}
+
+export const buildStatuses: Record<BuildStatus, string> = {
+  waiting: 'Waiting for GitHub Actions', queued: 'Build queued', running: 'Building', failed: 'Build did not succeed',
+  artifact_missing: 'Downloadable artifact unavailable', artifact_ready: 'Artifact ready to download',
+}
 
 export const manifestProfiles: Record<ManifestProfile, string> = {
   local: 'Local runtime', 'inventory-v03': 'Reviewed Inventory 1.2.0',
@@ -58,7 +81,7 @@ export const connectionColors: Record<InstanceColor, string> = {
 }
 
 export const runtimeStates: Record<RuntimeState, string> = {
-  installing: 'Installing', starting: 'Starting', running: 'Running', stopped: 'Stopped',
+  installing: 'Installing', starting: 'Starting', checking_readiness: 'Checking readiness', running: 'Running', stopped: 'Stopped',
   unhealthy: 'Unhealthy', error: 'Needs attention', unavailable: 'Runtime unavailable',
   removing: 'Removing', removed: 'Removed',
 }

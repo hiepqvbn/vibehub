@@ -31,13 +31,13 @@ RELAY_PORT = "8080/tcp"
 
 
 @contextmanager
-def local_engine(socket_path: Path) -> Iterator["Engine"]:
+def local_engine(socket_path: Path, *, timeout: int = 6) -> Iterator["Engine"]:
     client = None
     try:
         try:
             if not socket_path.is_absolute() or not socket_path.is_socket():
                 raise AgentError(503, DOCKER_OFFLINE)
-            client = docker.DockerClient(base_url=f"unix://{socket_path}", timeout=6)
+            client = docker.DockerClient(base_url=f"unix://{socket_path}", timeout=timeout)
             info = client.info()
         except DOCKER_ERRORS:
             raise AgentError(503, DOCKER_OFFLINE) from None
@@ -141,16 +141,11 @@ class Engine:
         if package.relay_image_id != package.image_id:
             self.image(package.relay_image_id)
 
-    def approve(
-        self, manifest: Manifest, profile: Profile, reference: str, relay_reference: str, catalog_slug: str | None,
-    ) -> Approval:
-        from uuid import uuid4
-
+    def inspect_application(self, manifest: Manifest, profile: Profile, reference: str):
         manifest.local_authentication(profile)
         if self.architecture not in manifest.package.architectures:
             raise ManifestError(f"The manifest does not support Linux {self.architecture}.")
         image = self.image(reference)
-        relay = self.image(relay_reference)
         config = image.attrs["Config"]
         user = config.get("User", "")
         if not re.fullmatch(NON_ROOT_USER, user):
@@ -159,8 +154,6 @@ class Engine:
             raise ManifestError("The reviewed Inventory profile requires UID and GID 10001.")
         if set(config.get("Volumes") or {}) - {volume.path for volume in manifest.storage}:
             raise ManifestError("The image declares volumes outside the approved storage paths.")
-        if relay.attrs["Config"].get("Volumes"):
-            raise ManifestError("The relay base image must have no declared volumes.")
         if f"{manifest.http.internal_port}/tcp" not in (config.get("ExposedPorts") or {}):
             raise ManifestError("The image must expose the manifest’s internal TCP port.")
         environment = dict(entry.split("=", 1) for entry in config.get("Env") or [] if "=" in entry)
@@ -170,9 +163,22 @@ class Engine:
         for volume in manifest.storage:
             if volume.config_key and environment.get(volume.config_key) != volume.path:
                 raise ManifestError(f"The image default for {volume.config_key} must match its storage path.")
+        return image
+
+    def approve(
+        self, manifest: Manifest, profile: Profile, reference: str, relay_reference: str, catalog_slug: str | None,
+        *, artifact_digest: str | None = None,
+    ) -> Approval:
+        from uuid import uuid4
+
+        image = self.inspect_application(manifest, profile, reference)
+        relay = self.image(relay_reference)
+        if relay.attrs["Config"].get("Volumes"):
+            raise ManifestError("The relay base image must have no declared volumes.")
         return Approval(
             id=uuid4(), manifest=manifest, profile=profile, architecture=self.architecture,
-            image_id=image.id, relay_image_id=relay.id, user=user, catalog_slug=catalog_slug,
+            image_id=image.id, relay_image_id=relay.id, user=image.attrs["Config"]["User"], catalog_slug=catalog_slug,
+            artifact_digest=artifact_digest,
         )
 
 

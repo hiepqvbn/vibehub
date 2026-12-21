@@ -114,8 +114,8 @@ def test_v04a_upgrade_preserves_creator_ownership_and_runtime_references(tmp_pat
         assert before.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert after.execute("PRAGMA foreign_key_check").fetchall() == []
         assert after.execute("SELECT id, role, password_hash, start_in_my_apps FROM users").fetchone() == (8, "user", role_hash, 1)
-        for table, extra in (("applications", "visibility"), ("app_instances", "initial_install_name"), ("login_sessions", None)):
-            columns = ", ".join(row[1] for row in after.execute(f"PRAGMA table_info({table})") if row[1] != extra)
+        for table in ("applications", "app_instances", "login_sessions"):
+            columns = ", ".join(row[1] for row in before.execute(f"PRAGMA table_info({table})"))
             assert before.execute(f"SELECT {columns} FROM {table} ORDER BY 1").fetchall() == after.execute(
                 f"SELECT {columns} FROM {table} ORDER BY 1",
             ).fetchall()

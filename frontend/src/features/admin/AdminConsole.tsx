@@ -5,7 +5,7 @@ import { useEffect, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { RuntimeAvailability } from '../../api/contracts'
-import { Brand, EmptyState, ErrorState, Loading, Notice, PageIntro } from '../../components/Interface'
+import { Brand, ErrorState, Loading, Notice, PageIntro } from '../../components/Interface'
 import { navigation } from '../../copy'
 import { usePageTitle, useResource } from '../../utils/resources'
 import { useCatalog } from '../catalog/CatalogContext'
@@ -82,36 +82,6 @@ export function Overview() {
         ]} />
         {data.runtime_reason && <p className="connection-hint">{data.runtime_reason}</p>}
       </>}
-    </>
-  )
-}
-
-export function PackagesAdmin() {
-  usePageTitle('Packages')
-  const result = useResource(api.adminPackages)
-  const data = result.data
-  return (
-    <>
-      <PageIntro title="Packages" description="Local image approvals are managed in the Mac terminal." />
-      {result.loading && <Loading label="Checking local packages…" />}
-      {result.error && <ErrorState error={result.error} retry={result.retry} />}
-      {data?.reason && <Notice>{data.reason}</Notice>}
-      {data?.packages.length ? <ul className="listing-list">
-        {data.packages.map(pkg => (
-          <li className="admin-row" key={pkg.id}>
-            <div className="listing-label">
-              <strong>{pkg.name}</strong>
-              <p>Version {pkg.version} · {pkg.app_id}</p>
-              {pkg.catalog_slug && <p>Linked listing · {pkg.catalog_slug}</p>}
-              {pkg.reason && <p>{pkg.reason}</p>}
-            </div>
-            <span className={`status-badge ${pkg.available ? 'status-published' : 'status-archived'}`}>
-              {pkg.available ? 'Ready to install' : 'Unavailable'}
-            </span>
-          </li>
-        ))}
-      </ul> : data?.approved_packages === 0 && <EmptyState title="No approved packages"
-        description="The local agent will list reviewed images after you approve them in the terminal." />}
     </>
   )
 }

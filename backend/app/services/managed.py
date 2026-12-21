@@ -9,11 +9,11 @@ from app import repositories as repo
 from app.core.config import Settings
 from app.core.errors import Problem
 from app.db.database import utc_now
-from app.instance_schemas import InstallInput, InstallOptions, InstanceCard, InstanceDetail, LaunchDestination
+from app.instance_schemas import InstallInput, InstallListing, InstallOptions, InstanceCard, InstanceDetail, LaunchDestination
 from app.models import AppInstance, Application, User
-from app.services import instances
+from app.services import instances, package_links
 from runtime_agent.protocol import (
-    INSPECT_BATCH, Action, AgentError, Availability, Inspect, Lifecycle, LocalAgent, Measure, Packages, Query,
+    INSPECT_BATCH, Action, AgentError, Availability, Inspect, Lifecycle, LocalAgent, Measure, Packages, PackageSummary, Query,
     RuntimeView, Snapshot, Snapshots, Usage,
 )
 
@@ -27,7 +27,7 @@ class Access:
 
     @property
     def operator(self) -> bool:
-        return self.username == self.settings.runtime_operator
+        return bool(self.username) and self.username == self.settings.runtime_operator
 
     @property
     def restriction(self) -> str | None:
@@ -54,39 +54,64 @@ def runtime_status(access: Access) -> Availability:
         return Availability(available=False, reason=error.detail)
 
 
+def standalone(package: PackageSummary) -> bool:
+    return package.catalog_slug is None and not package.staged
+
+
+def fetch_packages(access: Access) -> Packages:
+    return access.require().call(Query(operation="packages"), Packages)
+
+
+def catalog_packages(db: Session, access: Access | None) -> tuple[set[int], set[int]]:
+    if access is None or access.restriction:
+        return set(), set()
+    try:
+        result = fetch_packages(access)
+    except AgentError:
+        return set(), set()
+    targets = package_links.targets(db, result.packages)
+    available = {targets[package.id] for package in result.packages if package.available and package.id in targets}
+    return set(targets.values()), available
+
+
 def install_options(
     db: Session, actor: User, access: Access, *, slug: str | None = None, listing_id: int | None = None,
 ) -> InstallOptions:
     scope = repo.installable_listings(actor)
+    listing = None
     if slug is not None or listing_id is not None:
         listing_query = (scope.where(Application.id == listing_id) if listing_id is not None
                          else repo.published_apps().where(Application.slug == slug))
-        listing = db.execute(listing_query.with_only_columns(Application.id, Application.slug)).one_or_none()
+        listing = db.scalar(listing_query)
         if listing is None:
             raise Problem(404, "Application not found.")
-        listing_id, slug = listing
+        listing_id = listing.id
+    identity = InstallListing.model_validate(listing) if listing else None
     if reason := access.restriction:
         return InstallOptions(reason=reason)
     try:
-        result = access.require().call(Query(operation="packages"), Packages)
+        result = fetch_packages(access)
     except AgentError as error:
         return InstallOptions(enabled=True, reason=error.detail, availability=Availability(
             available=False, reason=error.detail,
-        ), instances=installed_for(db, actor, access, listing_id, []))
+        ), application=identity, instances=installed_for(db, actor, access, listing_id, []))
 
-    if slug:
-        packages = [package for package in result.packages if package.catalog_slug == slug]
+    assignments = package_links.targets(db, result.packages)
+    if listing:
+        packages = [package for package in result.packages if assignments.get(package.id) == listing_id]
     else:
-        linked_slugs = {package.catalog_slug for package in result.packages if package.catalog_slug}
-        visible_slugs = set(db.scalars(scope.with_only_columns(Application.slug).where(Application.slug.in_(linked_slugs))))
-        packages = [
-            package if package.catalog_slug in visible_slugs else package.model_copy(update={"catalog_slug": None})
-            for package in result.packages
-        ]
+        visible = set(db.scalars(scope.with_only_columns(Application.id).where(
+            Application.id.in_(set(assignments.values())),
+        ))) if assignments else set()
+        packages = [package for package in result.packages if (
+            assignments.get(package.id) in visible or (package.id not in assignments and standalone(package))
+        )]
     related = installed_for(db, actor, access, listing_id, [package.id for package in packages])
     return InstallOptions(
         enabled=True, reason=result.availability.reason, availability=result.availability,
-        approved_packages=len(result.packages) if slug is None else None, packages=packages, instances=related,
+        approved_packages=len(packages) if listing is None else None, application=identity, packages=packages,
+        installable_applications=sorted({assignments[item.id] for item in packages if item.available and item.id in assignments}),
+        instances=related,
     )
 
 
@@ -164,12 +189,22 @@ def detail(access: Access, app: AppInstance) -> InstanceDetail:
 def prior_install(db: Session, actor: User, payload: InstallInput) -> AppInstance | None:
     app = db.scalar(instances.owned(actor, include_removed=True).where(AppInstance.install_key == payload.install_key))
     if app is not None and (
-        app.package_id != payload.package_id or (payload.display_name and app.initial_install_name != payload.display_name)
+        app.package_id != payload.package_id
+        or (payload.application_id is not None and payload.application_id != app.application_id)
+        or (payload.display_name and app.initial_install_name != payload.display_name)
     ):
         raise Problem(409, "This installation request already belongs to another installation.")
     if app is not None and app.removed_at is not None:
         raise Problem(409, "This installation was removed. Use Install to create another instance.")
     return app
+
+
+def install_status(db: Session, actor: User, access: Access, key: UUID) -> InstanceDetail:
+    access.require()
+    app = db.scalar(instances.owned(actor).where(AppInstance.install_key == key))
+    if app is None:
+        raise Problem(404, "The installation has not been reserved yet.")
+    return detail(access, app)
 
 
 def install(db: Session, actor: User, access: Access, payload: InstallInput) -> InstanceDetail:
@@ -179,7 +214,7 @@ def install(db: Session, actor: User, access: Access, payload: InstallInput) -> 
         # The request may have reached Docker even if the browser timed out.
         return detail(access, app)
     try:
-        packages = agent.call(Query(operation="packages"), Packages)
+        packages = fetch_packages(access)
     except AgentError as error:
         raise Problem(error.status, error.detail) from None
     package = next((item for item in packages.packages if item.id == payload.package_id), None)
@@ -187,11 +222,15 @@ def install(db: Session, actor: User, access: Access, payload: InstallInput) -> 
         if not packages.availability.available:
             raise Problem(503, packages.availability.reason or "Docker Desktop is unavailable.")
         raise Problem(404, "Choose a locally approved package.")
+    target = package_links.targets(db, [package]).get(package.id)
+    if payload.application_id is not None and payload.application_id != target:
+        raise Problem(404, "This package is unavailable for the selected listing.")
+    listing = db.scalar(repo.installable_listings(actor).where(Application.id == target)) if target else None
+    if listing is None and (target or not standalone(package)):
+        raise Problem(404, "Choose a locally approved package.")
     if not package.available:
         raise Problem(409 if packages.availability.available else 503, package.reason or "This package is unavailable.")
-    listing = (db.scalar(repo.installable_listings(actor).where(Application.slug == package.catalog_slug))
-               if package.catalog_slug else None)
-    name = payload.display_name or package.name
+    name = payload.display_name or (listing.name if listing else package.name)
     app = AppInstance(
         owner_id=actor.id, application=listing, runtime_type="managed_container", runtime_id=uuid4(),
         package_id=package.id, install_key=payload.install_key, installed_version=package.version,

@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
-from app.api.dependencies import DB
+from app.api.dependencies import CurrentUser, DB, access_for
 from app.schemas import AppDetail, AppPage, AppQuery, CatalogView, Slug
 from app.services import catalog
 
@@ -15,13 +15,13 @@ def health() -> dict[str, str]:
 
 
 @router.get("/catalog")
-def metadata(request: Request, db: DB) -> CatalogView:
-    return catalog.metadata(db, demo=request.app.state.settings.profile == "demo")
+def metadata(request: Request, db: DB, actor: CurrentUser) -> CatalogView:
+    return catalog.metadata(db, demo=request.app.state.settings.profile == "demo", access=access_for(request, actor))
 
 
 @router.get("/apps")
-def explore(query: Annotated[AppQuery, Query()], db: DB) -> AppPage:
-    return catalog.explore(db, query)
+def explore(query: Annotated[AppQuery, Query()], request: Request, db: DB, actor: CurrentUser) -> AppPage:
+    return catalog.explore(db, query, access_for(request, actor))
 
 
 @router.get("/apps/{slug}")

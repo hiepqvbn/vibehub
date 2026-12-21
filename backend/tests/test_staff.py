@@ -127,4 +127,4 @@ def test_github_links_and_publish_requirements(admin, listing):
     assert response.status_code == 422
     assert "privacy information" in response.json()["detail"]
     assert "version" in response.json()["detail"]
-    assert "live link" in response.json()["detail"]
+    assert "distribution option" in response.json()["detail"]

@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.core.errors import Problem
 from app.core.limits import AttemptLimit
 from app.db.database import engine_for, session_factory
+from app.services.studio_imports import PreviewStore
 
 API_PREFIX = "/api/v1"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -28,7 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             engine.dispose()
 
     app = FastAPI(
-        title="VibeHub", version="0.4a.2", lifespan=lifespan,
+        title="VibeHub", version="0.4a.3", lifespan=lifespan,
         docs_url=None, redoc_url=None, openapi_url=f"{API_PREFIX}/openapi.json",
     )
     app.state.settings = settings
@@ -36,6 +37,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.login_limit = AttemptLimit(8, "Too many sign-in attempts. Try again in a minute.")
     app.state.registration_limit = AttemptLimit(5, "Too many sign-up attempts. Try again in a minute.")
     app.state.github_import_limit = AttemptLimit(6, "Too many GitHub imports. Try again in a minute.")
+    app.state.import_previews = PreviewStore()
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 
     @app.exception_handler(Problem)

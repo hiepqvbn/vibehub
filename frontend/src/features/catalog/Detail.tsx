@@ -7,7 +7,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../api/client'
 import type { AppCardData, ListingData, Screenshot } from '../../api/contracts'
 import { BackLink, EmptyState, ErrorState, Loading, Notice } from '../../components/Interface'
-import { localInstallations, methods, platforms } from '../../copy'
+import { localInstallations, methods, platforms, runtimeStates } from '../../copy'
 import { dateLabel, usePageTitle, useResource } from '../../utils/resources'
 import { useAuth } from '../auth/AuthContext'
 import { useInstallOptions } from '../my-apps/InstallPackages'
@@ -63,13 +63,18 @@ export function ListingView({ app, preview = false, titleHidden = false, related
   const { account } = useAuth()
   const selfHost = app.methods.includes('self_host')
   const options = useInstallOptions({ slug: app.slug }, !preview && !!account)
-  const installed = options.data?.instances.find(instance => launchAction(instance) === 'open')
-    ?? options.data?.instances.find(instance => launchAction(instance) === 'start')
+  const [chosen, setChosen] = useState<number>()
+  const copies = options.data?.instances ?? []
+  const installed = copies.find(instance => instance.id === chosen)
+    ?? copies.find(instance => launchAction(instance) === 'open')
+    ?? copies.find(instance => launchAction(instance) === 'start') ?? copies[0]
   const installable = options.data?.packages.some(item => item.available)
-  const managedPrimary = !!installed || !!installable
+  const managedPrimary = Boolean(installable || (installed && launchAction(installed)))
   const actions = useInstanceActions(options.retry)
-  const hostingHint = options.data && !installable
-    ? options.data.reason || options.data.packages[0]?.reason || 'No approved local package is linked to this listing.'
+  const hasManaged = app.methods.includes('managed') || !!options.data?.packages.length
+  const hostingHint = hasManaged && !installable
+    ? options.data?.enabled ? 'Managed installation is temporarily unavailable on this Mac.'
+      : 'Managed installation is available to the local operator on this Mac.'
     : null
   useEffect(() => {
     if (hash === '#installation' && installation.current) {
@@ -91,9 +96,14 @@ export function ListingView({ app, preview = false, titleHidden = false, related
           </div>
         </div>
         <div className="detail-actions">
-          {installed && <LaunchButton app={installed} busy={!!actions.busy || options.loading}
+          {copies.length > 1 && <label className="field installation-picker"><span>Your installation</span>
+            <select value={installed?.id} onChange={event => setChosen(Number(event.target.value))}>
+              {copies.map(copy => <option key={copy.id} value={copy.id}>{copy.display_name} · {runtimeStates[copy.managed?.state ?? 'unavailable']}</option>)}
+            </select>
+          </label>}
+          {installed && launchAction(installed) && <LaunchButton app={installed} busy={!!actions.busy || options.loading}
             primary launch={() => actions.launch(installed)} />}
-          {installable && <Link className={`button ${installed ? 'secondary' : 'primary'}`} to={`/my-apps/install/${app.slug}`}>
+          {installable && <Link className={`button ${installed && launchAction(installed) ? 'secondary' : 'primary'}`} to={`/my-apps/install/${app.slug}`}>
             <Download size={17} aria-hidden="true" />
             {installed || !!options.data?.instances.length ? localInstallations.installAnother : localInstallations.install}
           </Link>}
@@ -109,14 +119,20 @@ export function ListingView({ app, preview = false, titleHidden = false, related
           )}
           {selfHost && (
             <a
-              className={`button ${managedPrimary || app.methods.some(method => method !== 'self_host') ? 'secondary' : 'primary'}`} href="#installation"
+              className={`button ${managedPrimary || app.methods.includes('browser') || app.methods.includes('download') ? 'secondary' : 'primary'}`} href="#installation"
               onClick={() => { if (installation.current) installation.current.open = true }}
             >
               <Server size={17} aria-hidden="true" /> Self-host
             </a>
           )}
+          {app.links.repository && (
+            <a className={`button ${managedPrimary || selfHost || app.methods.includes('browser') || app.methods.includes('download') ? 'secondary' : 'primary'}`}
+              href={app.links.repository} target="_blank" rel="noopener noreferrer">
+              <CodeXml size={17} aria-hidden="true" /> GitHub <ExternalLink size={14} aria-hidden="true" />
+            </a>
+          )}
           {!preview && <>
-            <Link className="button secondary" to={`/my-apps/new?catalog=${encodeURIComponent(app.slug)}`}>Add shortcut</Link>
+            {account && <Link className="button secondary" to={`/my-apps/new?catalog=${encodeURIComponent(app.slug)}`}>Add shortcut</Link>}
             <SaveButton app={app} withText /><ShareButton slug={app.slug} />
           </>}
         </div>
@@ -125,11 +141,11 @@ export function ListingView({ app, preview = false, titleHidden = false, related
       {actions.busy && <Loading label={actions.busy} />}
       <Notice error={actions.error} />
       {actions.fallback && <a className="text-link" href={actions.fallback} target="_blank" rel="noopener noreferrer">Continue to app</a>}
-      {!preview && account && (hostingHint || options.error || !!options.data?.instances.length) && (
+      {!preview && (hostingHint || options.error || installed) && (
         <div className="detail-hosting">
           {hostingHint && <p className="connection-hint">{hostingHint}</p>}
           {options.error && <button className="text-link" type="button" onClick={options.retry}>Retry local installation check</button>}
-          {!!options.data?.instances.length && <Link className="text-link" to="/my-apps">Manage in My Apps</Link>}
+          {installed && <Link className="text-link" to={`/my-apps#installation-${installed.id}`}>Manage installation in My Apps</Link>}
         </div>
       )}
 
@@ -224,11 +240,6 @@ export function ListingView({ app, preview = false, titleHidden = false, related
               >Documentation <ExternalLink size={15} aria-hidden="true" /></a>}
             </div>
           </details>
-          {app.links.repository && (
-            <a className="button secondary source-button" href={app.links.repository} target="_blank" rel="noopener noreferrer">
-              <CodeXml size={17} aria-hidden="true" /> GitHub <ExternalLink size={14} aria-hidden="true" />
-            </a>
-          )}
         </aside>
       </div>
 

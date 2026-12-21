@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     runtime_port_start: int = Field(default=19000, ge=1024, le=65535)
     runtime_port_end: int = Field(default=19999, ge=1024, le=65535)
     runtime_docker_socket: Path = Path("/var/run/docker.sock")
+    runtime_gui_approval: bool = False
 
     @field_validator("lan_ip", mode="before")
     @classmethod

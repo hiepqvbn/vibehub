@@ -1,7 +1,7 @@
 import { Check, Copy } from 'lucide-react'
 import { useState } from 'react'
-import type { CheckStatus, CompatibilityReport, ManifestSummary } from '../../api/contracts'
-import { checkStatuses, compatibilityStatuses, manifestProfiles } from '../../copy'
+import type { CheckStatus, CompatibilityReport, ManifestSummary, RepositorySource, SourcePreview } from '../../api/contracts'
+import { checkStatuses, compatibilityStatuses, manifestProfiles, packageReview } from '../../copy'
 
 const badge: Record<CheckStatus, string> = {
   passed: 'status-published', needs_attention: 'status-rejected', unverified: 'status-archived',
@@ -11,7 +11,7 @@ function manifestFacts(manifest: ManifestSummary): Array<[string, string]> {
   const declared = manifest.declared_authentication === 'standalone' ? 'App-managed sign-in' : 'No app sign-in'
   const facts: Array<[string, string]> = [
     ['Application ID', manifest.application_id],
-    ['Version', manifest.version],
+    ['Manifest version', manifest.version],
     ['Artifact declaration', manifest.artifact === 'image' ? 'Image reference' : 'Build recipe'],
     ['Architectures', manifest.architectures.join(', ')],
     ['HTTP readiness', `Port ${manifest.internal_port} · ${manifest.health_path}`],
@@ -52,19 +52,35 @@ function CopyText({ label, value }: { label: string; value: string }) {
   )
 }
 
-export function CompatibilityPanel({ report }: { report: CompatibilityReport }) {
+export function CompatibilityPanel({ report, source, repository }: {
+  report: CompatibilityReport; source?: SourcePreview; repository?: RepositorySource
+}) {
   const facts = report.manifest ? manifestFacts(report.manifest) : []
   const result = compatibilityStatuses[report.status]
+  const commit = repository?.commit ?? source?.commit
+  const repositoryUrl = repository?.repository_url ?? source?.repository_url
   const text = [
     'VibeHub compatibility report', manifestProfiles[report.profile], result,
+    ...(commit ? [`${repositoryUrl}/commit/${commit}`] : []),
+    ...(repository?.release_tag ? [`Latest release tag · ${repository.release_tag}`] : []),
+    ...(source ? [source.manifest_digest ?? ''] : []),
     ...facts.map(([label, value]) => `${label} · ${value}`),
     ...report.checks.map(check => `${check.label} · ${checkStatuses[check.status]}\n${check.detail}`),
-  ].join('\n\n')
+  ].filter(Boolean).join('\n\n')
 
   return (
     <section className="editor-panel form-stack" aria-labelledby="compatibility-report">
       <h2 id="compatibility-report">Compatibility report</h2>
       <p className="import-result"><strong>{result}</strong><span>{manifestProfiles[report.profile]}</span></p>
+      {repositoryUrl && <dl className="import-facts">
+        <div><dt>Repository</dt><dd><a className="text-link" href={repositoryUrl} target="_blank" rel="noopener noreferrer">{repositoryUrl}</a></dd></div>
+        {repository?.repository_id && <div><dt>GitHub repository ID</dt><dd>{repository.repository_id}</dd></div>}
+        {commit && <div><dt>{packageReview.commit}</dt><dd>
+          <a className="text-link" href={`${repositoryUrl}/commit/${commit}`} target="_blank" rel="noopener noreferrer">{commit}</a>
+        </dd></div>}
+        {repository?.release_tag && <div><dt>Latest release tag</dt><dd>{repository.release_tag}</dd></div>}
+        {source?.manifest_digest && <div><dt>Manifest digest</dt><dd><code>{source.manifest_digest}</code></dd></div>}
+      </dl>}
       {facts.length > 0 && <dl className="import-facts">
         {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>}

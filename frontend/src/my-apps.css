@@ -48,7 +48,10 @@
 .runtime-state::before { content: ''; inline-size: 8px; block-size: 8px; border-radius: 50%; background: currentColor; }
 .runtime-state[data-state="running"] { color: #237052; }
 .runtime-state:is([data-state="unhealthy"], [data-state="error"], [data-state="unavailable"]) { color: #973249; }
-.runtime-state:is([data-state="installing"], [data-state="starting"], [data-state="removing"]) { color: var(--accent-dark); }
+.runtime-state:is([data-state="installing"], [data-state="starting"], [data-state="checking_readiness"], [data-state="removing"]) { color: var(--accent-dark); }
+.connection-card:target { outline: 2px solid var(--accent-dark); outline-offset: 3px; scroll-margin-top: 100px; }
+.installable-filter { margin-block-start: 12px; width: fit-content; }
+.installation-picker { width: min(100%, 290px); }
 .runtime-usage { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; font-size: .84rem; }
 .runtime-usage dt { color: var(--muted); }
 .runtime-usage dd { margin-inline: 0; font-weight: 680; }

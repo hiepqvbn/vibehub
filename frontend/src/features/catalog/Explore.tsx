@@ -5,11 +5,12 @@ import { api } from '../../api/client'
 import { EmptyState, ErrorState, Loading, PageIntro } from '../../components/Interface'
 import { methods, platforms } from '../../copy'
 import { usePageTitle, useResource } from '../../utils/resources'
+import { useAuth } from '../auth/AuthContext'
 import { AppGrid } from './AppCard'
 import { useCatalog } from './CatalogContext'
 import { SearchForm } from './SearchForm'
 
-type Filter = 'q' | 'category' | 'tag' | 'method' | 'platform' | 'sort' | 'page'
+type Filter = 'q' | 'category' | 'tag' | 'method' | 'platform' | 'sort' | 'page' | 'installable'
 
 function SelectFilter({ label, name, value, options, set }: {
   label: string
@@ -32,6 +33,7 @@ function SelectFilter({ label, name, value, options, set }: {
 export default function Explore() {
   usePageTitle('Explore apps')
   const catalog = useCatalog()
+  const { account } = useAuth()
   const [params, setParams] = useSearchParams()
   const q = (params.get('q') ?? '').slice(0, 160)
   const rawCategory = params.get('category') ?? ''
@@ -44,11 +46,13 @@ export default function Explore() {
   const sort = params.get('sort') === 'name' ? 'name' : 'recent'
   const rawPage = Number(params.get('page') ?? 1)
   const page = Number.isInteger(rawPage) && rawPage > 0 && rawPage <= 10000 ? rawPage : 1
-  const filters = { q, category, tag, method, platform, sort, page: String(page) }
+  const canInstall = catalog.data?.installation_eligible
+  const installable = canInstall && params.get('installable') === 'true' ? 'true' : ''
+  const filters = { q, category, tag, method, platform, sort, page: String(page), installable }
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString()
-  const load = useCallback((signal: AbortSignal) => api.apps(new URLSearchParams(query), signal), [query])
+  const load = useCallback((signal: AbortSignal) => api.apps(new URLSearchParams(query), signal), [query, account?.id])
   const apps = useResource(load)
-  const hasFilters = Boolean(q || category || tag || method || platform)
+  const hasFilters = Boolean(q || category || tag || method || platform || installable)
   const hasChanges = hasFilters || sort !== 'recent' || page !== 1
   const total = apps.data?.total
   const pages = Math.max(1, Math.ceil((total ?? 0) / (apps.data?.size ?? 12)))
@@ -92,6 +96,10 @@ export default function Explore() {
             ['recent', 'Recently added'], ['name', 'Name A–Z'],
           ]} />
         </div>
+        {canInstall && <label className="checkbox-option installable-filter">
+          <input type="checkbox" checked={!!installable} onChange={event => setFilter('installable', event.target.checked ? 'true' : '')} />
+          Installable on this Mac
+        </label>}
       </section>
       {catalog.error && <ErrorState error={catalog.error} retry={catalog.retry} />}
       {apps.loading && <Loading label="Finding apps…" />}

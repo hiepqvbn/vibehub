@@ -11,6 +11,65 @@ pytestmark = pytest.mark.skipif(not IMAGE, reason="Run make test-runtime with a 
 APPS = "/api/v1/me/apps"
 
 
+def test_prepared_inventory_approval_uses_the_exact_reviewed_candidate(settings):
+    from pydantic import SecretStr
+
+    from app.main import create_app
+    from conftest import sign_in
+    from runtime_agent.manifest import ManifestError
+    from runtime_agent.preparation import prepare, save
+    from runtime_test_support import TestRuntime
+    from test_managed_api import add_account, loopback_client
+
+    with TemporaryDirectory(prefix="vh04-approval-", dir="/tmp") as directory:
+        local = settings.model_copy(update={
+            "data_dir": Path(directory), "database_url": SecretStr(str(settings.db_url)),
+            "runtime_operator": "admin", "runtime_gui_approval": True,
+        })
+        add_account(local, "different-admin", "admin")
+        add_account(local, "ordinary-viber", "user")
+        runtime = TestRuntime(local, range(19790, 19800))
+        manifest = Path(__file__).parent / "fixtures" / "inventory-v03.yaml"
+        invalid = Path(directory) / "invalid.yaml"
+        invalid.write_text('spec_version: "0.1"')
+        with pytest.raises(ManifestError):
+            prepare(runtime.store, local.runtime_docker_socket, invalid, "inventory-v03", IMAGE, IMAGE)
+        candidate = prepare(runtime.store, local.runtime_docker_socket, manifest, "inventory-v03", IMAGE, IMAGE)
+        assert list(runtime.store.packages()) == []
+        with runtime.running(), loopback_client(create_app(local)) as operator:
+            sign_in(operator)
+            base = "/api/v1/admin/packages"
+            review = f"{base}/candidates/{candidate.id}"
+            console = operator.get(base).json()
+            assert console["gui_approval"] and console["candidates"][0]["id"] == str(candidate.id)
+            result = operator.get(review).json()
+            assert result["manifest"]["app"]["id"] == "local.hiepqvbn.inventory"
+            assert result["manifest"]["storage"][0]["path"] == "/data"
+            assert result["architecture"] == "arm64"
+            approval = {"review_token": result["review_token"], "confirmed": True}
+            assert operator.post(review + "/approve", json={**approval, "confirmed": False}).status_code == 422
+            assert operator.post(review + "/approve", json={**approval, "image": IMAGE}).status_code == 422
+            for username in ("different-admin", "ordinary-viber"):
+                with loopback_client(create_app(local)) as outsider:
+                    sign_in(outsider, username)
+                    assert outsider.get(review).status_code == 403
+                    assert outsider.post(review + "/approve", json=approval).status_code == 403
+            modified = candidate.model_copy(deep=True)
+            modified.proposal.manifest.app.version = "1.2.1"
+            save(runtime.store, modified)
+            assert operator.post(review + "/approve", json=approval).status_code == 409
+            assert list(runtime.store.packages()) == []
+            save(runtime.store, candidate)
+            checked = operator.get(review).json()
+            approved = operator.post(review + "/approve", json={**approval, "review_token": checked["review_token"]})
+            assert approved.status_code == 200, approved.text
+            record = approved.json()
+            assert record["image_id"] == result["image_id"]
+            assert operator.get(f"{base}/{record['id']}").json()["manifest"] == result["manifest"]
+            assert operator.post(review + "/approve", json=approval).json()["id"] == record["id"]
+            assert operator.get(base).json()["candidates"] == []
+
+
 def test_real_inventory_instances_have_independent_persistent_storage(settings):
     import requests
     from pydantic import SecretStr

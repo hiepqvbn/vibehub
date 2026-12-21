@@ -1,8 +1,9 @@
 import type {
   Account, AccountInput, AdminOverview, AdminSettings, AppCardData, AppDetailData, AppInput, AppPage, Catalog, Category,
-  CategoryInput, ImportPreview, Infrastructure, InstallInput, InstallOptions, InstallTarget, InstanceCardData, InstanceDetail, InstanceInput,
-  LifecycleAction, ManagedApp, ManagedCardData, ManifestProfile, ModerationAction, RegistrationPolicy, Role, RuntimeUsage,
-  SessionAccount, StudioAction,
+  CategoryInput, ImportField, ImportPreview, ImportSelection, ImportTarget, Infrastructure, InstallInput, InstallOptions,
+  InstallTarget, InstanceCardData, InstanceDetail, InstanceInput, LifecycleAction, LocalPackageReview, ManagedApp,
+  ManagedCardData, ManifestProfile, ModerationAction, PackageConsoleData, PackageRelease, RegistrationPolicy,
+  Role, RuntimeUsage, SessionAccount, SourcePin, StudioAction,
 } from './contracts'
 
 const API = '/api/v1'
@@ -74,6 +75,8 @@ export const api = {
     return request<InstallOptions>('/me/apps/packages' + (query.size ? '?' + query : ''), { signal })
   },
   install: (body: InstallInput) => request<InstanceDetail>('/me/apps/install', { method: 'POST', body }),
+  installStatus: (install_key: string, signal?: AbortSignal) =>
+    request<InstanceDetail>('/me/apps/install/status', { method: 'POST', body: { install_key }, signal }),
   lifecycle: (id: number, action: LifecycleAction) =>
     request<InstanceDetail>(`/me/apps/${id}/runtime/${action}`, { method: 'POST' }),
   runtimeUsage: (id: number) => request<RuntimeUsage>(`/me/apps/${id}/usage`),
@@ -97,7 +100,9 @@ export const api = {
   }),
   managedApps: (signal?: AbortSignal) => request<ManagedCardData[]>('/manage/apps', { signal }),
   managedApp: (id: string, signal?: AbortSignal) => request<ManagedApp>(`/manage/apps/${encodeURIComponent(id)}`, { signal }),
-  createApp: (body: AppInput) => request<ManagedApp>('/manage/apps', { method: 'POST', body }),
+  createApp: (body: AppInput, selection?: ImportSelection) => request<ManagedApp>('/manage/apps', {
+    method: 'POST', body: { ...body, ...selection },
+  }),
   importListing: (body: object) => request<ManagedApp>('/manage/apps', { method: 'POST', body }),
   previewGitHubImport: (repository_url: string, profile: ManifestProfile) => request<ImportPreview>('/manage/imports/github', {
     method: 'POST', body: { repository_url, profile },
@@ -107,6 +112,12 @@ export const api = {
   }),
   saveApp: (id: number, body: AppInput & { revision: number }) =>
     request<ManagedApp>(`/manage/apps/${id}`, { method: 'PUT', body }),
+  applyImport: (id: number, body: { preview_id: string; revision: number; link_repository: boolean; fields: ImportField[] }) =>
+    request<ManagedApp>(`/manage/apps/${id}/import`, { method: 'POST', body }),
+  trackPackage: (id: number, source: SourcePin) => request<PackageRelease>(`/manage/apps/${id}/package`, {
+    method: 'PUT', body: source,
+  }),
+  refreshPackage: (id: number) => request<PackageRelease>(`/manage/apps/${id}/package/refresh`, { method: 'POST' }),
   transition: (id: number, revision: number, action: StudioAction) =>
     request<ManagedApp>(`/manage/apps/${id}/transition`, { method: 'POST', body: { revision, action } }),
   moderateApps: (signal?: AbortSignal) => request<ManagedCardData[]>('/admin/apps', { signal }),
@@ -118,7 +129,17 @@ export const api = {
   feature: (id: number, revision: number, is_featured: boolean) =>
     request<ManagedApp>(`/admin/apps/${id}/featured`, { method: 'PATCH', body: { revision, is_featured } }),
   overview: (signal?: AbortSignal) => request<AdminOverview>('/admin/overview', { signal }),
-  adminPackages: (signal?: AbortSignal) => request<InstallOptions>('/admin/packages', { signal }),
+  adminPackages: (signal?: AbortSignal) => request<PackageConsoleData>('/admin/packages', { signal }),
+  inspectPackage: (id: string, candidate: boolean, signal?: AbortSignal) =>
+    request<LocalPackageReview>(`/admin/packages/${candidate ? 'candidates/' : ''}${id}`, { signal }),
+  approveCandidate: (id: string, review_token: string) =>
+    request<LocalPackageReview>(`/admin/packages/candidates/${id}/approve`, {
+      method: 'POST', body: { review_token, confirmed: true },
+    }),
+  associatePackage: (id: string, application_id: number) =>
+    request<ImportTarget>(`/admin/packages/${id}/application`, {
+      method: 'PUT', body: { application_id, confirmed: true },
+    }),
   infrastructure: (signal?: AbortSignal) => request<Infrastructure>('/admin/infrastructure', { signal }),
   adminSettings: (signal?: AbortSignal) => request<AdminSettings>('/admin/settings', { signal }),
   accounts: (signal?: AbortSignal) => request<Account[]>('/admin/accounts', { signal }),

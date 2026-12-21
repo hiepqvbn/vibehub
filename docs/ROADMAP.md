@@ -37,13 +37,27 @@ reviewed metadata as a private draft. [Studio](STUDIO.md)
 
 ## v0.4a.3 · Distribution and installation
 
-Complete the distribution workflow, add GUI package approval within the trust
-boundary, and simplify installation from Explore and Studio.
+Studio recognizes owned applications by repository identity, preserves
+inspections, and supports source-only publishing. The operator can associate
+approved packages in the Admin Console, optionally approve locally prepared
+candidates there, and install independent copies from Studio or Explore.
+Creator builds can also follow the commit-pinned GitHub Actions handoff.
+[Distribution](APP_DISTRIBUTION.md)
+
+## v0.4a.4 · Application compatibility
+
+Exercise a second independently developed app, document a reusable
+compatibility contract, and narrow the legacy Inventory compatibility path.
 
 ## v0.4b · Authenticated application gateway
 
 Protect the full installed app origin, including APIs, media, and downloads,
 with VibeHub authentication and per-instance authorization.
+
+## v0.4c · Published revisions and recovery
+
+Keep the live approved listing available while its next revision is edited
+and reviewed. Improve backup, restore, and installation recovery.
 
 ## v0.5 · Remote package distribution
 

@@ -43,6 +43,15 @@
 .import-result span, .compatibility-checks p, .import-facts dt { color: var(--muted); font-size: .86rem; }
 .import-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; margin: 0; padding: 12px; background: var(--accent-tint); border-radius: 10px; }
 .import-facts dd { margin-inline-start: 0; overflow-wrap: anywhere; font-size: .9rem; font-weight: 660; }
+.studio-package { margin-bottom: 15px; }
+.studio-sections, .studio-section { margin-block-end: 14px; }
+.studio-section, #studio-packages, #listing-basics, #listing-access { scroll-margin-top: 100px; }
+.import-change { display: grid; min-width: 0; gap: 5px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.import-change > span:not(.checkbox-option) { overflow-wrap: anywhere; white-space: pre-wrap; font-size: .88rem; }
+.import-change strong { margin-inline-end: .4em; }
+.package-admin-title { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.studio-package .section-heading { flex-wrap: wrap; gap: 8px; }
+.package-commands { margin-top: 10px; overflow-wrap: anywhere; }
 .compatibility-checks { list-style: none; margin: 0; padding: 0; }
 .compatibility-checks li { border-top: 1px solid var(--line); padding-block: 9px; }
 .compatibility-checks p { margin-block-start: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }

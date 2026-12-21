@@ -2,14 +2,18 @@ import { ClipboardCheck, Download, Eye, ExternalLink, Star } from 'lucide-react'
 import { useCallback, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../api/client'
-import type { AppInput, ManagedApp, ModerationAction, StudioAction, Transition } from '../../api/contracts'
+import type { AppInput, HostingStatus, ImportSelection, ManagedApp, ModerationAction, StudioAction, Transition } from '../../api/contracts'
 import { BackLink, ErrorState, Loading, Notice, PageIntro } from '../../components/Interface'
-import { transitions } from '../../copy'
+import { hostingStatuses, localInstallations, packageReview, runtimeStates, transitions } from '../../copy'
 import { usePageTitle, useResource } from '../../utils/resources'
 import { useCatalog } from '../catalog/CatalogContext'
 import { ListingView } from '../catalog/Detail'
 import { useInstallOptions } from '../my-apps/InstallPackages'
+import { LaunchButton, launchAction, useInstanceActions } from '../my-apps/InstanceCard'
+import { useAuth } from '../auth/AuthContext'
+import { CompatibilityPanel, IntegrationPrompt } from './ImportReport'
 import { ListingForm } from './ListingForm'
+import { PackageReview } from './PackageReview'
 import { StatusBadge } from './Workspace'
 
 const confirmations: Record<Transition, string> = {
@@ -17,17 +21,50 @@ const confirmations: Record<Transition, string> = {
   reject: 'Submission rejected.', archive: 'Application archived.', restore: 'Draft restored.',
 }
 
-function PrivateInstallation({ listingId }: { listingId: number }) {
-  const options = useInstallOptions({ listingId })
-  if (options.data?.packages.some(item => item.available)) return (
-    <Link className="button secondary" to={`/my-apps/install/studio/${listingId}`}>
-      <Download size={16} aria-hidden="true" /> Install privately
-    </Link>
+function PrivateInstallation({ app }: { app: ManagedApp }) {
+  const options = useInstallOptions({ listingId: app.id })
+  const actions = useInstanceActions(options.retry)
+  const { account } = useAuth()
+  const [chosen, setChosen] = useState<number>()
+  const instances = options.data?.instances ?? []
+  const installed = instances.find(instance => instance.id === chosen)
+    ?? instances.find(instance => launchAction(instance) === 'open') ?? instances[0]
+  const available = options.data?.packages.some(item => item.available)
+  const report = app.compatibility_report?.status
+  const tracked = app.package_release?.status
+  let status: HostingStatus = app.links.repository ? 'source_only' : 'unchecked'
+  if (available) status = 'installable'
+  else if (options.data?.packages.length || tracked === 'approved' || app.methods.includes('managed')) {
+    status = options.data?.enabled ? 'unavailable' : 'approved'
+  } else if (tracked === 'awaiting_approval') status = 'awaiting_approval'
+  else if (tracked === 'awaiting_image' || report === 'ready_for_review') status = 'package_review'
+  else if (report === 'needs_attention') status = 'issues'
+  else if (report === 'missing') status = 'manifest_missing'
+  else if (report === 'unavailable') status = 'check_unavailable'
+  return (
+    <section className="form-stack" aria-labelledby="private-hosting">
+      <h3 id="private-hosting">Managed hosting</h3>
+      {options.loading ? <Loading label="Checking installation options…" /> : <strong>{hostingStatuses[status]}</strong>}
+      {!!options.error && <button className="text-link" type="button" onClick={options.retry}>Retry installation check</button>}
+      {available && <Link className="button secondary" to={`/my-apps/install/studio/${app.id}`}>
+        <Download size={16} aria-hidden="true" /> {installed ? localInstallations.installAnother : packageReview.installPrivately}
+      </Link>}
+      {instances.length > 1 && <label className="field"><span>Your installation</span>
+        <select value={installed?.id} onChange={event => setChosen(Number(event.target.value))}>
+          {instances.map(copy => <option key={copy.id} value={copy.id}>{copy.display_name} · {runtimeStates[copy.managed?.state ?? 'unavailable']}</option>)}
+        </select>
+      </label>}
+      {installed && <>
+        {launchAction(installed) && <LaunchButton app={installed} launch={() => actions.launch(installed)} busy={!!actions.busy} />}
+        <Link className="text-link" to={`/my-apps#installation-${installed.id}`}>Manage in My Apps</Link>
+      </>}
+      <Notice error={actions.error} />
+      {actions.fallback && <a className="text-link" href={actions.fallback} target="_blank" rel="noopener noreferrer">Continue to app</a>}
+      {!available && options.data?.enabled && options.data.reason && <p className="connection-hint">{options.data.reason}</p>}
+      {options.data?.enabled && account?.role === 'admin' && <Link className="text-link"
+        to="/admin/packages" state={{ applicationId: app.id }}>Review packages in Admin Console</Link>}
+    </section>
   )
-  if (options.error) return <button className="text-link" type="button" onClick={options.retry}>Retry installation check</button>
-  if (!options.data) return null
-  const reason = options.data.reason || options.data.packages[0]?.reason || 'No approved local package is linked to this listing.'
-  return <p className="connection-hint">{reason}</p>
 }
 
 function MetadataImport({ busy, onImport }: { busy: boolean; onImport: (data: object) => void }) {
@@ -71,6 +108,7 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
   const navigate = useNavigate()
   const location = useLocation()
   const importedDraft: AppInput | undefined = initial ? undefined : location.state?.importDraft
+  const importSelection: ImportSelection | undefined = initial ? undefined : location.state?.importSelection
   const catalog = useCatalog()
   const title = app?.name ?? 'Create application'
   usePageTitle(title)
@@ -98,7 +136,7 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
   function save(payload: AppInput) {
     return commit(
       () => {
-        if (!app) return api.createApp(payload)
+        if (!app) return api.createApp(payload, importSelection)
         const change = { ...payload, revision: app.revision }
         return admin ? api.editCatalogApp(app.id, change) : api.saveApp(app.id, change)
       },
@@ -134,12 +172,22 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
       <PageIntro title={title} description={!app ? (importedDraft
         ? 'Review the imported details, then save your private draft.'
         : 'Start with an app name. Add details whenever you’re ready to share.') : undefined}>
-        {app && <StatusBadge status={app.status} />}
+        {app && <div className="listing-state">
+          <StatusBadge status={app.status} withLabel />
+          <span className="tag">{published ? 'Public' : app.visibility === 'catalog' ? 'Shared with moderators' : 'Private'}</span>
+        </div>}
       </PageIntro>
+      {location.state?.inspectionSaved && <Notice>Compatibility report saved.</Notice>}
       {app?.review_note && <Notice><strong>Review feedback</strong><p>{app.review_note}</p></Notice>}
       {published && !admin && <Notice>Saving changes returns this listing to private draft until its next approval.</Notice>}
       <div className="editor-layout">
         <div>
+          {app && !admin && !archived && <nav className="button-row studio-sections" aria-label="Listing sections">
+            {canEdit && <><a className="text-link" href="#listing-basics">Overview</a>
+              <a className="text-link" href="#listing-access">Distribution</a></>}
+            <a className="text-link" href="#studio-compatibility">Compatibility</a>
+            <a className="text-link" href="#studio-packages">Packages</a>
+          </nav>}
           {canEdit && catalog.error && <ErrorState error={catalog.error} retry={catalog.retry} />}
           {canEdit && catalog.data && <ListingForm
             key={app?.revision ?? location.key} data={app ?? importedDraft} categories={catalog.data.categories}
@@ -149,6 +197,27 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
           {canEdit && !catalog.data && !catalog.error && <Loading label="Loading listing form…" />}
           {!app && !importedDraft && <MetadataImport busy={busy} onImport={body => void commit(() => api.importListing(body), 'Draft saved.')} />}
           {app && !canEdit && <ListingView app={app} preview titleHidden />}
+          {app && !admin && !archived && <section id="studio-compatibility" className="studio-section form-stack">
+            {app.compatibility_report ? <CompatibilityPanel report={app.compatibility_report} repository={app.source_repository ?? undefined} /> : (
+              <div className="editor-panel form-stack">
+                <h2>Compatibility</h2>
+                <p>Inspect a manifest when you’re ready to prepare this app for managed hosting.</p>
+              </div>
+            )}
+            {app.compatibility_report?.status !== 'ready_for_review' && <IntegrationPrompt report={app.compatibility_report ?? undefined} />}
+            {app.compatibility_report?.status === 'ready_for_review' && !app.package_release && (
+              <details className="editor-panel metadata-import">
+                <summary>View packaging instructions</summary>
+                <ol className="feature-list">
+                  <li>Prepare or obtain a reviewed local image for the Mac operator’s runtime.</li>
+                  <li>Have the operator prepare the package with the inspected manifest and review the images.</li>
+                  <li>After approval, associate the package with this listing in Admin Console.</li>
+                </ol>
+              </details>
+            )}
+          </section>}
+          {app?.package_release && <PackageReview id={app.id} slug={app.slug} release={app.package_release}
+            canRefresh={!admin && !archived} onRefresh={package_release => setApp(current => current && { ...current, package_release })} />}
         </div>
         <aside className="editor-actions">
           <div className="editor-panel form-stack">
@@ -169,9 +238,11 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
               {published && <Link className="button secondary" to={`/apps/${app.slug}`} target="_blank" rel="noopener">
                 <ExternalLink size={16} aria-hidden="true" /> View public listing
               </Link>}
-              {!admin && !archived && <PrivateInstallation listingId={app.id} />}
-              {!admin && <Link className="button secondary" to="/studio/import"
-                state={{ listingId: app.id, repository: app.links.repository }}>
+              {!admin && !archived && <div id="studio-packages">
+                <PrivateInstallation app={app} key={`${app.package_release?.status}:${app.package_release?.stage?.image_id}`} />
+              </div>}
+              {!admin && !archived && <Link className="button secondary" to="/studio/import"
+                state={{ listingId: app.id, repository: app.source_repository?.repository_url ?? app.links.repository }}>
                 <ClipboardCheck size={16} aria-hidden="true" /> Check compatibility
               </Link>}
               {!admin && canSubmit && <button className="button secondary" disabled={busy || dirty}

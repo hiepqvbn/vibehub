@@ -2,7 +2,7 @@ import { expect, test, type Locator } from '@playwright/test'
 
 test.use({ actionTimeout: 10_000 })
 
-test('the operator installs from Studio and Explore and keeps independent Inventory instances', async ({ page, context }) => {
+test('the operator installs from Studio and Explore and keeps independent Inventory instances', async ({ page, context, browser }) => {
   test.skip(!process.env.VIBEHUB_TEST_IMAGE, 'Set VIBEHUB_TEST_IMAGE to exercise the real local package.')
   test.setTimeout(120_000)
   await page.goto('/my-apps')
@@ -18,9 +18,10 @@ test('the operator installs from Studio and Explore and keeps independent Invent
   })
 
   async function install(name: string) {
-    await packages.getByRole('button', { name: 'Install Inventory', exact: true }).click()
     await packages.getByLabel('Instance name (optional)').fill(name)
     await packages.getByRole('button', { name: 'Install', exact: true }).click()
+    await expect(packages.getByRole('button', { name: 'Open ' + name, exact: true })).toBeEnabled({ timeout: 35_000 })
+    await packages.getByRole('link', { name: 'Go to My Apps' }).click()
     const card = cardFor(name)
     await expect(card.getByText('Running', { exact: true })).toBeVisible({ timeout: 35_000 })
     return card
@@ -51,6 +52,37 @@ test('the operator installs from Studio and Explore and keeps independent Invent
   await page.getByRole('link', { name: 'Available packages' }).click()
   await expect(packages.getByRole('button', { name: 'Install Inventory' })).toBeVisible()
   await page.getByRole('link', { name: 'Studio', exact: true }).click()
+  const repository = 'https://github.com/hiepqvbn/inventory_man'
+  if (process.env.VIBEHUB_TEST_INVENTORY_GITHUB) {
+    await page.getByRole('link', { name: 'Import application' }).click()
+    await page.getByLabel('GitHub repository URL', { exact: true }).fill(repository + '.git/')
+    await page.getByLabel('Compatibility profile').selectOption('inventory-v03')
+    await page.getByRole('button', { name: 'Preview GitHub import' }).click()
+    await expect(page.getByText('Manifest ready for review', { exact: true })).toBeVisible({ timeout: 25_000 })
+    await page.getByLabel('Studio listing').selectOption({ label: 'Inventory · Unlinked draft' })
+    await page.getByRole('checkbox', { name: 'Update GitHub URL' }).check()
+    await page.getByRole('button', { name: 'Link repository and save inspection' }).click()
+    await expect(page.getByText('Compatibility report saved.', { exact: true })).toBeVisible()
+    await page.getByRole('link', { name: 'Back to applications' }).click()
+    await page.getByRole('link', { name: 'Import application' }).click()
+    await page.getByLabel('GitHub repository URL', { exact: true }).fill('https://github.com/HIEPQVBN/Inventory_Man/')
+    await page.getByLabel('Compatibility profile').selectOption('inventory-v03')
+    await page.getByRole('button', { name: 'Preview GitHub import' }).click()
+    await expect(page.getByRole('heading', { name: 'Repository already in Studio' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Import as separate application' })).toBeVisible()
+    await page.getByRole('button', { name: 'Update existing application', exact: true }).click()
+    await expect(page.getByText('Compatibility report saved.', { exact: true })).toBeVisible()
+  } else {
+    await page.getByRole('link', { name: 'Inventory', exact: true }).click()
+  }
+  await page.getByRole('link', { name: 'Review packages in Admin Console' }).click()
+  await page.getByRole('button', { name: 'Inspect approved package' }).click()
+  await expect(page.getByText('local.hiepqvbn.inventory', { exact: true })).toBeVisible()
+  await page.getByRole('checkbox', { name: 'I reviewed this package and confirmed it belongs with this listing.' }).check()
+  await page.getByRole('button', { name: 'Associate package', exact: true }).click()
+  await expect(page.getByText('Package associated with Inventory.', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Switch to Viber View' }).click()
+  await page.getByRole('link', { name: 'Studio', exact: true }).click()
   await page.getByRole('link', { name: 'Inventory', exact: true }).click()
   await page.getByRole('link', { name: 'Install privately' }).click()
   const a = await install(first)
@@ -64,33 +96,41 @@ test('the operator installs from Studio and Explore and keeps independent Invent
   await expect(app.getByText(item, { exact: true })).toBeVisible()
   await app.close()
 
-  // Publish only the isolated test catalog's fixture so Explore can open the installed copy.
-  const api = '/api/v1'
-  const headers = { 'X-VibeHub-Request': '1' }
-  const drafts = await (await page.request.get(api + '/manage/apps')).json()
-  const inventory = drafts.find((listing: { slug: string }) => listing.slug === 'inventory')
-  const path = api + '/manage/apps/' + inventory.id
-  const edited = await page.request.put(path, { headers, data: {
-    revision: (await (await page.request.get(path)).json()).revision,
-    name: inventory.name, category_id: inventory.category.id, short_description: inventory.short_description,
-    description: 'A fixture for testing local Inventory installations.', problem_statement: 'Track belongings.',
-    privacy_information: 'Entries are stored in this installation.', version: '1.2.0', license: 'MIT',
-    platforms: ['web'], links: { live: 'https://inventory.example.org' },
-  } })
-  expect(edited.ok()).toBeTruthy()
-  const submitted = await page.request.post(path + '/transition', { headers, data: {
-    action: 'submit', revision: (await edited.json()).revision,
-  } })
-  expect(submitted.ok()).toBeTruthy()
-  const approved = await page.request.post(api + '/admin/apps/' + inventory.id + '/transition', { headers, data: {
-    action: 'publish', revision: (await submitted.json()).revision,
-  } })
-  expect(approved.ok()).toBeTruthy()
+  // All publication actions target the temporary test catalog.
+  expect((await page.request.get('/api/v1/apps/inventory')).status()).toBe(404)
+  await page.getByRole('link', { name: 'Studio', exact: true }).click()
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click()
+  await page.getByLabel('Overview', { exact: true }).fill('Track personal belongings and purchase history.')
+  await page.getByLabel('Data storage & privacy').fill('Entries are stored in this installation.')
+  await page.getByLabel('Version', { exact: true }).fill('1.2.0')
+  await page.getByLabel('License', { exact: true }).fill('MIT')
+  await page.getByLabel('GitHub repository URL').fill(repository)
+  await page.getByRole('checkbox', { name: 'Web', exact: true }).check()
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click()
+  await expect(page.getByText('Changes saved.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Submit for review' }).click()
+  await expect(page.getByText('Listing review · In review')).toBeVisible()
+  await page.getByRole('link', { name: 'Open Admin Console' }).click()
+  await page.getByRole('link', { name: 'Review queue', exact: true }).click()
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click()
+  await page.getByRole('button', { name: 'Approve and publish' }).click()
+  await expect(page.getByText('Application published.', { exact: true })).toBeVisible()
+  const guest = await browser.newPage()
+  await guest.goto(new URL('/apps/inventory', page.url()).href)
+  await expect(guest.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', repository)
+  await expect(guest.getByRole('link', { name: 'Install', exact: true })).toHaveCount(0)
+  await expect(guest.getByRole('link', { name: 'Add shortcut' })).toHaveCount(0)
+  await guest.close()
 
+  await page.goto('/my-apps')
   await action(a, first, 'Stop')
   await expect(a.getByText('Stopped', { exact: true })).toBeVisible({ timeout: 18_000 })
   await expect(a.getByRole('button', { name: 'Start ' + first })).toBeEnabled()
-  await page.goto('/apps/inventory')
+  await page.getByRole('link', { name: 'Explore', exact: true }).click()
+  const installableFilter = page.getByRole('checkbox', { name: 'Installable on this Mac' })
+  await installableFilter.click()
+  await expect(installableFilter).toBeChecked()
+  await page.getByRole('link', { name: 'Inventory', exact: true }).click()
   await page.getByRole('button', { name: 'Start ' + first }).click()
   await expect(page.getByRole('button', { name: 'Open ' + first })).toBeEnabled({ timeout: 35_000 })
   app = await open(page.getByRole('main'), first)
@@ -119,4 +159,11 @@ test('the operator installs from Studio and Explore and keeps independent Invent
   page.once('dialog', dialog => dialog.accept())
   await action(b, second, 'Remove instance')
   await expect(b).toHaveCount(0, { timeout: 18_000 })
+  await page.getByRole('link', { name: 'Open Admin Console' }).click()
+  await page.getByRole('link', { name: 'Packages', exact: true }).click()
+  await page.getByRole('button', { name: 'Review prepared package' }).click()
+  await expect(page.getByRole('button', { name: 'Approve package', exact: true })).toBeDisabled()
+  await page.getByRole('checkbox', { name: 'I reviewed this manifest and trust these exact local images.' }).check()
+  await page.getByRole('button', { name: 'Approve package', exact: true }).click()
+  await expect(page.getByText('Package approved. You can now associate it with a listing.')).toBeVisible()
 })

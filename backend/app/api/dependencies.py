@@ -45,8 +45,12 @@ Admin = Annotated[User, Depends(require_admin)]
 
 
 def local_access(request: Request, actor: Actor) -> Access:
+    return access_for(request, actor)
+
+
+def access_for(request: Request, actor: User | None) -> Access:
     return Access(
-        request.app.state.settings, actor.username, request.url.hostname or "",
+        request.app.state.settings, actor.username if actor else "", request.url.hostname or "",
         request.client.host if request.client else "",
     )
 

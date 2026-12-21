@@ -1,13 +1,14 @@
 import { Compass, Download, Layers, Link2, Package } from 'lucide-react'
-import { useCallback, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
-import type { ApprovedPackage, InstallTarget } from '../../api/contracts'
+import type { ApprovedPackage, InstallInput, InstallListing, InstallTarget, InstanceDetail, RuntimeState } from '../../api/contracts'
 import { BackLink, EmptyState, ErrorState, Loading, Notice, PageIntro } from '../../components/Interface'
-import { localInstallations } from '../../copy'
+import { localInstallations, runtimeStates } from '../../copy'
 import { usePageTitle, useResource } from '../../utils/resources'
 import { AppIcon } from '../catalog/AppCard'
 import { ConnectionIcon } from './ConnectionIcon'
+import { LaunchButton, useInstanceActions } from './InstanceCard'
 
 export function useInstallOptions(target?: InstallTarget, enabled = true) {
   const { slug, listingId } = target ?? {}
@@ -18,13 +19,56 @@ export function useInstallOptions(target?: InstallTarget, enabled = true) {
   return useResource(load)
 }
 
-function InstallForm({ app, onInstalled, cancel }: {
-  app: ApprovedPackage; onInstalled: () => void; cancel: () => void
+const installingStates: RuntimeState[] = ['installing', 'starting', 'checking_readiness']
+
+function InstallForm({ app, listing, cancel }: {
+  app: ApprovedPackage; listing?: InstallListing | null; cancel: () => void
 }) {
-  const identity = useRef<string>(undefined)
+  const request = useRef<InstallInput>(undefined)
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
+  const [following, setFollowing] = useState(false)
+  const [instance, setInstance] = useState<InstanceDetail>()
+  const [phase, setPhase] = useState('Preparing')
   const [error, setError] = useState<unknown>()
+  const actions = useInstanceActions(() => {})
+  const name = listing?.name ?? app.name
+  const working = busy || following
+
+  useEffect(() => {
+    const key = request.current?.install_key
+    if (!working || !key) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    const deadline = Date.now() + 120_000
+    async function observe(installKey: string) {
+      try {
+        const current = await api.installStatus(installKey, controller.signal)
+        if (controller.signal.aborted) return
+        const state = current.managed?.state
+        if (state && installingStates.includes(state)) setPhase(runtimeStates[state])
+        else if (following) {
+          setInstance(current)
+          setFollowing(false)
+          return
+        }
+      } catch {
+        // The reservation may not exist yet. The install request also returns the final result.
+      }
+      if (controller.signal.aborted) return
+      if (following && Date.now() > deadline) {
+        setError(new Error('The installation status could not be confirmed. Check My Apps or retry this installation.'))
+        setFollowing(false)
+      } else {
+        timer = setTimeout(() => void observe(installKey), 800)
+      }
+    }
+    timer = setTimeout(() => void observe(key), 350)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [working, following])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -33,13 +77,19 @@ function InstallForm({ app, onInstalled, cancel }: {
     pending.current = true
     setBusy(true)
     setError(undefined)
+    setPhase(instance ? 'Starting' : 'Preparing')
     try {
-      identity.current ??= crypto.randomUUID()
-      await api.install({
-        install_key: identity.current, package_id: app.id,
+      request.current ??= {
+        install_key: crypto.randomUUID(), package_id: app.id, application_id: listing?.id,
         display_name: String(fields.get('instanceName') ?? '').trim() || null,
-      })
-      onInstalled()
+      }
+      const result = instance ? await api.lifecycle(instance.id, 'start') : await api.install(request.current)
+      setInstance(result)
+      const state = result.managed?.state
+      if (state && installingStates.includes(state)) {
+        setPhase(runtimeStates[state])
+        setFollowing(true)
+      }
     } catch (failure) {
       setError(failure)
     } finally {
@@ -48,18 +98,45 @@ function InstallForm({ app, onInstalled, cancel }: {
     }
   }
 
+  if (instance?.managed?.state === 'running') return (
+    <div className="form-stack" aria-label="Installation complete">
+      <p role="status" className="runtime-state" data-state="running">Running · {instance.display_name}</p>
+      <div className="button-row">
+        <LaunchButton app={instance} busy={!!actions.busy} launch={() => actions.launch(instance)} primary />
+        <Link className="button secondary" to={`/my-apps#installation-${instance.id}`}>Go to My Apps</Link>
+      </div>
+      <Notice error={actions.error} />
+      {actions.fallback && <a className="text-link" href={actions.fallback} target="_blank" rel="noopener noreferrer">Continue to app</a>}
+    </div>
+  )
+
+  const failure = !working && (error || instance && new Error(
+    instance.managed?.error ?? 'The app did not become ready. Retry this installation.',
+  ))
   return (
-    <form className="form-stack runtime-install-form" onSubmit={submit} aria-label={'Install ' + app.name}>
+    <form className="form-stack runtime-install-form" onSubmit={submit} aria-label={'Install ' + name}>
       <label className="field">
         <span>Instance name (optional)</span>
-        <input name="instanceName" maxLength={90} placeholder={app.name} disabled={busy} />
+        <input name="instanceName" maxLength={90} placeholder={name} disabled={working || !!request.current} />
       </label>
+      <dl className="import-facts">
+        <div><dt>Hosting</dt><dd>This Mac</dd></div>
+        <div><dt>Storage</dt><dd>{app.storage_count === 0
+          ? 'This package declares no persistent storage.' : 'This copy keeps its data in separate storage on this Mac.'}</dd></div>
+      </dl>
       {app.authentication === 'none' && <p className="connection-hint">{localInstallations.noLogin}</p>}
-      <Notice error={error} />
-      {busy && <Loading label={'Installing ' + app.name + '…'} />}
+      <details className="detail-disclosure">
+        <summary>Permissions</summary>
+        <p className="disclosure-content">Browser access stays on this Mac. The app runs on an isolated network and has access to its own declared storage.</p>
+      </details>
+      {Boolean(failure) && <Notice error={failure} />}
+      {!working && instance && <Link className="text-link" to={`/my-apps#installation-${instance.id}`}>Manage in My Apps</Link>}
+      {working && <Loading label={phase + '…'} />}
       <div className="button-row">
-        <button type="submit" className="button primary" disabled={busy}>{localInstallations.install}</button>
-        <button type="button" className="button secondary" onClick={cancel} disabled={busy}>Cancel</button>
+        <button type="submit" className="button primary" disabled={working}>
+          {failure ? 'Retry installation' : localInstallations.install}
+        </button>
+        <button type="button" className="button secondary" onClick={cancel} disabled={working}>Cancel</button>
       </div>
     </form>
   )
@@ -71,12 +148,17 @@ export function InstallPage() {
   const options = useInstallOptions(listingId ? { listingId: Number(listingId) } : slug ? { slug } : undefined)
   const [selected, setSelected] = useState<string>()
   const packages = options.data?.packages ?? []
-  const title = slug || listingId ? 'Install on this Mac' : localInstallations.title
+  const listing = options.data?.application
+  const targeted = !!(slug || listingId)
+  const available = packages.filter(pkg => pkg.available)
+  const direct = targeted && available.length === 1 ? available[0].id : undefined
+  const back = listingId ? `/studio/apps/${listingId}` : slug ? `/apps/${slug}` : '/my-apps'
+  const title = targeted ? 'Install on this Mac' : localInstallations.title
   usePageTitle(title)
 
   return (
     <div className="container page">
-      <BackLink to={listingId ? '/studio' : '/my-apps'}>{listingId ? 'Back to Studio' : 'Back to My Apps'}</BackLink>
+      <BackLink to={back}>{listingId ? 'Back to Studio listing' : slug ? 'Back to Explore listing' : 'Back to My Apps'}</BackLink>
       <PageIntro title={title}>
         <button className="button secondary" type="button" onClick={options.retry} disabled={options.loading || !!selected}>
           {localInstallations.refresh}
@@ -91,13 +173,13 @@ export function InstallPage() {
         {packages.map(app => (
           <article className="connection-card" key={app.id}>
             <div className="connection-header">
-              <ConnectionIcon app={{
+              {listing ? <AppIcon app={listing} /> : <ConnectionIcon app={{
                 display_name: app.name, icon: 'box', color: 'indigo', catalog_icon: null, catalog_icon_url: null,
-              }} />
-              <div className="connection-title"><h3>{app.name}</h3><p>Version {app.version}</p></div>
+              }} />}
+              <div className="connection-title"><h3>{listing?.name ?? app.name}</h3><p>Package version {app.version}</p></div>
             </div>
-            {!app.available ? <p className="connection-hint">{app.reason}</p> : selected === app.id ? (
-              <InstallForm app={app} cancel={() => setSelected(undefined)} onInstalled={() => navigate('/my-apps')} />
+            {!app.available ? <p className="connection-hint">{app.reason}</p> : (selected ?? direct) === app.id ? (
+              <InstallForm app={app} listing={listing} cancel={() => direct ? navigate(back) : setSelected(undefined)} />
             ) : (
               <div className="connection-actions">
                 <button type="button" className="button secondary" disabled={selected !== undefined || options.loading}
@@ -109,7 +191,7 @@ export function InstallPage() {
           </article>
         ))}
       </section>}
-      {(slug || listingId) && <p className="install-alternative"><Link className="text-link" to="/my-apps/install">{localInstallations.title}</Link></p>}
+      {targeted && <p className="install-alternative"><Link className="text-link" to="/my-apps/install">{localInstallations.title}</Link></p>}
     </div>
   )
 }
@@ -118,8 +200,8 @@ export function InstallFromStudio() {
   usePageTitle('Install from Studio')
   const options = useInstallOptions()
   const apps = useResource(api.managedApps)
-  const availableSlugs = new Set(options.data?.packages.filter(pkg => pkg.available).map(pkg => pkg.catalog_slug))
-  const matching = apps.data?.filter(app => availableSlugs.has(app.slug)) ?? []
+  const available = new Set(options.data?.installable_applications)
+  const matching = apps.data?.filter(app => available.has(app.id)) ?? []
   return (
     <div className="container page">
       <BackLink to="/my-apps/add">Back to Add App</BackLink>

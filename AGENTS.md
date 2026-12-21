@@ -20,10 +20,11 @@
 - Self-registration creates Viber accounts. Reserve the configured operator
   username for terminal provisioning. Scope Saved to its owner and import
   legacy browser bookmarks only after that account explicitly opts in.
-- Keep Studio imports as previews until the owner saves a private draft.
-  Read public GitHub metadata through fixed HTTPS API paths. Inspect private
-  manifests from supplied text, use the shared validator, and distinguish
-  manifest findings from image approval and verified runtime behavior.
+- Keep Studio imports as previews until the owner saves a draft or confirms
+  an update to their existing listing. Read public GitHub metadata through
+  fixed HTTPS API paths and inspect the manifest at a pinned commit. Inspect
+  private manifests from supplied text. Keep source identity, listing
+  metadata, package approval, and verified runtime behavior independent.
 - Scope every My Apps operation to the authenticated owner, including for
   admins. Keep private instance fields out of the catalog, account management,
   and application logs. Open apps through the browser on a separate hostname.
@@ -31,7 +32,10 @@
   Unix socket. Keep readiness probes, Docker access, process execution, and
   lifecycle management inside the agent.
 - Enable managed hosting only for the configured local operator and a
-  loopback-only local catalog. Approve exact local image IDs in the terminal.
+  loopback-only local catalog. The terminal can approve exact local image
+  IDs or prepare candidates in the agent's private directory. Optional GUI
+  approval also requires the Admin role and explicit confirmation of the
+  unchanged candidate. Associate approved package UUIDs with application IDs.
   Keep app networks isolated, browser ingress bound to loopback, and instance
   storage separate. Retain volumes during failure recovery, replacement, and
   removal. Use fresh labeled test resources for Docker verification.

@@ -11,7 +11,7 @@ Choose **My Apps → Add App**.
 | Choice | Where it leads |
 | --- | --- |
 | Browse applications | Explore. Open a listing to see its available distribution options and eligible local install actions. |
-| Install from Studio | Your own active Studio listings with matching approved packages. **Available packages** also shows local approvals without a listing. |
+| Install from Studio | Your own active Studio listings with associated and available packages. **Available packages** also shows standalone approvals. |
 | Add shortcut | A form for the name and address of an app that is already running. |
 
 **Add shortcut** on a public detail page prefills the listing metadata. Use
@@ -49,10 +49,13 @@ instance** removes runtime containers and networks while retaining storage.
 
 Sign in as the configured local operator on the Mac at `127.0.0.1`. Choose
 **Install** from a compatible public listing, **Install privately** in
-Studio, or open **Available packages** from Add App. Enter an optional
-instance name and confirm. When running, the listing offers **Open** and
-can offer **Install another copy** when the package is available. Each fresh
-installation gets separate storage. [Local runtime guide](LOCAL_RUNTIME.md)
+Studio, or open **Available packages** from Add App. Review the package
+version, hosting destination, storage, and permissions. Enter an optional
+instance name and confirm. The installer displays the stages reported by
+the agent and offers **Open** and **Go to My Apps** when the app is ready.
+For a failed attempt, **Retry installation** reuses the same installation
+request and any reserved storage. Existing copies can be selected from a
+listing when there are several. [Local runtime guide](LOCAL_RUNTIME.md)
 
 ## Privacy
 

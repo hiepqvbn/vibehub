@@ -21,7 +21,7 @@ def test_initial_categories_and_private_starter_drafts(client):
 
 def test_publish_filters_detail_and_restart(admin, listing, settings):
     draft = add(admin, listing)
-    assert draft["methods"] == ["browser", "download", "self_host"]
+    assert draft["methods"] == ["browser", "download", "source", "self_host"]
     updated = admin.put(
         f"{API}/manage/apps/{draft['id']}",
         json={**listing, "version": "1.2", "revision": draft["revision"]},

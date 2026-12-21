@@ -1,6 +1,6 @@
 import { LayoutGrid, Pin, Plus } from 'lucide-react'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { InstanceCardData } from '../../api/contracts'
 import { EmptyState, ErrorState, Loading, PageIntro } from '../../components/Interface'
@@ -23,10 +23,14 @@ function ordered(apps: InstanceCardData[], sort: SortOrder) {
 export function MyApps() {
   usePageTitle('My Apps')
   const all = useResource(api.myApps)
+  const { hash } = useLocation()
   const [sort, setSort] = useState<SortOrder>('opened')
   const apps = ordered(all.data ?? [], sort)
   const pinned = apps.filter(app => app.is_pinned)
   const others = apps.filter(app => !app.is_pinned)
+  useEffect(() => {
+    if (all.data && /^#installation-\d+$/.test(hash)) document.getElementById(hash.slice(1))?.focus()
+  }, [all.data, hash])
   function card(app: InstanceCardData) {
     return <InstanceCard key={app.id} app={app} refresh={all.retry} refreshing={all.loading} />
   }

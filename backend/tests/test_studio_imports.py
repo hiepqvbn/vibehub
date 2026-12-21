@@ -14,7 +14,9 @@ IMPORTS = "/api/v1/manage/imports"
 APP_API = "/api/v1/manage/apps"
 REPOSITORY_URL = "https://github.com/example-org/desk-notes"
 API_PATH = "/repos/example-org/desk-notes"
-MANIFEST_PATH = f"{API_PATH}/contents/vibehub.yaml"
+COMMIT = "1" * 40
+COMMIT_PATH = f"{API_PATH}/commits/main"
+MANIFEST_PATH = f"{API_PATH}/contents/vibehub.yaml?ref={COMMIT}"
 RELEASE_PATH = f"{API_PATH}/releases/latest"
 INVENTORY = Path(__file__).parent / "fixtures" / "inventory-v03.yaml"
 VALID_MANIFEST = """spec_version: "0.1"
@@ -40,8 +42,10 @@ authentication:
 capabilities: [health]
 """
 METADATA = {
+    "id": 123456,
     "private": False,
     "full_name": "Example-Org/desk-notes",
+    "default_branch": "main",
     "name": "desk-notes",
     "description": "Organize notes for a home office.",
     "homepage": "https://notes.example.org",
@@ -78,6 +82,7 @@ def upstream_error(path, status, headers=None):
 def test_authenticated_github_import_previews_and_keeps_review_explicit(client, app, monkeypatch):
     calls = mock_github(monkeypatch, {
         API_PATH: METADATA,
+        COMMIT_PATH: COMMIT.encode(),
         MANIFEST_PATH: VALID_MANIFEST.encode(),
         RELEASE_PATH: {"tag_name": "v1.3.0", "html_url": REPOSITORY_URL + "/releases/tag/v1.3.0"},
     })
@@ -97,12 +102,19 @@ def test_authenticated_github_import_previews_and_keeps_review_explicit(client, 
         assert response.status_code == 200, response.text
         preview = response.json()
         assert calls == [
-            (API_PATH, github.JSON_MEDIA), (MANIFEST_PATH, github.RAW_MEDIA), (RELEASE_PATH, github.JSON_MEDIA),
+            (API_PATH, github.JSON_MEDIA), (COMMIT_PATH, github.SHA_MEDIA), (MANIFEST_PATH, github.RAW_MEDIA),
+            (RELEASE_PATH, github.JSON_MEDIA),
         ]
+        assert preview["source"]["commit"] == COMMIT
+        assert "package.build" in preview["source"]["build_issue"]
         assert preview["homepage"] == "https://notes.example.org/"
         draft = preview["draft"]
         assert draft["name"] == "Desk Notes"
-        assert draft["license"] == "MIT" and draft["version"] == "v1.3.0"
+        assert draft["license"] == "MIT" and draft["version"] == "1.2.0"
+        assert preview["repository"] == {
+            "repository_url": REPOSITORY_URL, "repository_id": 123456, "commit": COMMIT,
+            "manifest_version": "1.2.0", "release_tag": "v1.3.0",
+        }
         assert draft["tags"] == ["notebooks", "organization"]
         assert draft["links"]["repository"] == REPOSITORY_URL
         assert draft["links"]["download"] == REPOSITORY_URL + "/releases/tag/v1.3.0"
@@ -113,9 +125,10 @@ def test_authenticated_github_import_previews_and_keeps_review_explicit(client, 
         assert report["manifest"]["storage_paths"] == ["/data/notes"]
         assert [check["status"] for check in report["checks"]] == ["passed", "passed", "unverified", "unverified"]
         assert viber.get(APP_API).json() == []
-        created = viber.post(APP_API, json=draft)
+        created = viber.post(APP_API, json={**draft, "preview_id": preview["preview_id"]})
         assert created.status_code == 201
         assert created.json()["visibility"] == "private"
+        assert created.json()["source_repository"] == preview["repository"]
         assert client.get("/api/v1/apps/desk-notes").status_code == 404
 
 
@@ -183,6 +196,7 @@ def test_github_preview_rejects_non_repository_urls_before_fetch(admin, monkeypa
 def test_github_keeps_useful_preview_when_optional_data_is_missing(admin, monkeypatch):
     mock_github(monkeypatch, {
         API_PATH: {**METADATA, "homepage": "http://127.0.0.1:8080", "license": None},
+        COMMIT_PATH: COMMIT.encode(),
         MANIFEST_PATH: upstream_error(MANIFEST_PATH, 404),
         RELEASE_PATH: {"tag_name": "2.0.0", "html_url": "https://github.com/other/repo/releases/tag/2.0.0"},
     })
@@ -198,14 +212,15 @@ def test_github_keeps_useful_preview_when_optional_data_is_missing(admin, monkey
 
 def test_github_stops_optional_requests_after_rate_limit(admin, monkeypatch):
     calls = mock_github(monkeypatch, {
-        API_PATH: METADATA, MANIFEST_PATH: upstream_error(MANIFEST_PATH, 403, {"X-RateLimit-Remaining": "0"}),
+        API_PATH: METADATA, COMMIT_PATH: COMMIT.encode(),
+        MANIFEST_PATH: upstream_error(MANIFEST_PATH, 403, {"X-RateLimit-Remaining": "0"}),
     })
     result = admin.post(f"{IMPORTS}/github", json={"repository_url": REPOSITORY_URL})
     assert result.status_code == 200
     assert result.json()["report"]["status"] == "unavailable"
     assert result.json()["draft"]["links"]["repository"] == REPOSITORY_URL
     assert "rate limited" in result.json()["report"]["checks"][0]["detail"]
-    assert [path for path, _media in calls] == [API_PATH, MANIFEST_PATH]
+    assert [path for path, _media in calls] == [API_PATH, COMMIT_PATH, MANIFEST_PATH]
     assert "private-upstream-body" not in result.text
 
 

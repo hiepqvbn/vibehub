@@ -38,8 +38,8 @@ to stop the development servers.
 ## Guest and Viber
 
 - Visit **Home** or **Explore** to search and filter public listings. Open a
-  listing to find its supported platforms, public website, release, GitHub
-  repository, or self-hosting instructions as available.
+  listing to use its website, release, GitHub source, or self-hosting guide.
+  The local operator can filter Explore by **Installable on this Mac**.
 - Choose **Sign up** and enter a username, display name, and password
   twice. Choose **Save** on a public app to keep it under **Saved**. An
   explicit import appears if this browser has legacy bookmarks for the
@@ -48,8 +48,9 @@ to stop the development servers.
   add a shortcut using its existing address. Open, pin, or manage a card.
 - Open **Studio → Import application** to preview metadata from a public GitHub
   repository or inspect a local `vibehub.yaml` for a private app. Review the
-  compatibility report, then choose **Review draft** to edit and save the
-  metadata. Studio also provides a creator integration prompt to copy.
+  pinned source and compatibility report. Choose an existing listing to
+  update or explicitly save a separate private draft. Use the creator
+  integration prompt when preparing an app for hosting.
   [Studio guide](docs/STUDIO.md) · [User journeys](docs/USER_JOURNEYS.md)
 
 ## Admin Console
@@ -73,9 +74,12 @@ Managed installations require Docker Desktop, the separate local runtime
 agent, an approved image, and the configured operator at
 `http://127.0.0.1:5175`. The operator can choose **Install** on an eligible
 public detail page, **Install privately** in Studio, or **Available
-packages** through My Apps. The My Apps card offers **Open** or **Start**
-and keeps secondary runtime controls in its three-dot menu.
-[Local runtime](docs/LOCAL_RUNTIME.md) · [My Apps](docs/MY_APPS.md)
+packages** through My Apps. The installer waits for the app's health check
+and offers **Open** and **Go to My Apps** when it is ready.
+Use **Admin Console → Packages** to inspect and associate an approved package.
+The Mac operator can also enable browser approval for packages prepared
+through the local terminal. [Distribution](docs/APP_DISTRIBUTION.md) ·
+[Package approval](docs/PACKAGE_APPROVAL.md) · [My Apps](docs/MY_APPS.md)
 
 An existing **HipInventory** should remain in the operator's My Apps.
 Choose **Actions → Instance details → Refresh status**, then **Open** when
@@ -134,7 +138,9 @@ VIBEHUB_FRONTEND_PORT=5176 VIBEHUB_BACKEND_PORT=8801 make dev-demo
 Install Chromium with `npm --prefix frontend exec -- playwright install chromium`
 or set `VIBEHUB_BROWSER_EXECUTABLE` to an installed Chromium executable.
 Use `VIBEHUB_TEST_IMAGE=inventory-vibehub-test:local make test-browser` to
-include the managed-browser scenario.
+include the managed-browser scenario. Add `VIBEHUB_TEST_INVENTORY_GITHUB=1`
+to verify the real public repository import within that disposable catalog.
+[v0.4a.3 verification](docs/V04A3_VERIFICATION.md)
 
 ## Configuration and database upgrades
 
@@ -145,9 +151,10 @@ API contract is at `/api/v1/openapi.json`.
 An online SQLite schema upgrade creates and checks a consistent private
 backup in the database's sibling `backups/` directory. Run `make migrate`
 for the local catalog and `VIBEHUB_PROFILE=demo make migrate` for an existing
-demo catalog. The v0.4a.1 migration keeps accounts, passwords, sessions,
-ownership, shortcuts, and managed instances, and maps the old `creator`
-role to `user`. Verify the upgrade before discarding any backup.
+demo catalog. v0.4a.3 adds source inspections and package associations. The
+migration retains the existing listing, account, and instance records. Restart
+the web and runtime agent processes after updating the checkout to load the
+new package review protocol. [Application identity](docs/APP_IDENTITY.md)
 
 To restore an earlier version, stop VibeHub, move the current database
 aside, and restore a pre-upgrade backup with the earlier code. Inventory

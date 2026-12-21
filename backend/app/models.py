@@ -1,10 +1,16 @@
+from __future__ import annotations
+
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, false, true
+from sqlalchemy import (
+    JSON, BigInteger, Boolean, CheckConstraint, ForeignKey, Index, LargeBinary, String, Text,
+    UniqueConstraint, false, true,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base, UTCDateTime, utc_now
+from app.package_schemas import PackageStatus
 
 
 class Timestamps:
@@ -93,11 +99,58 @@ class Application(Timestamps, Base):
     is_featured: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     published_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     revision: Mapped[int] = mapped_column(default=1)
+    compatibility_report: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
     category: Mapped[Category | None] = relationship(lazy="joined")
     creator: Mapped[User] = relationship(lazy="joined")
+    package_release: Mapped[StudioRelease | None] = relationship(cascade="all, delete-orphan")
+    source: Mapped[ApplicationSource | None] = relationship(cascade="all, delete-orphan")
+    approved_packages: Mapped[list[ApplicationPackage]] = relationship(passive_deletes="all")
 
     __mapper_args__ = {"version_id_col": revision}
+
+
+class ApplicationSource(Base):
+    __tablename__ = "application_sources"
+
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), primary_key=True)
+    repository_id: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    repository_key: Mapped[str] = mapped_column(String(140), index=True)
+    repository_url: Mapped[str] = mapped_column(String(250))
+    commit: Mapped[str | None] = mapped_column(String(40))
+    manifest_version: Mapped[str | None] = mapped_column(String(40))
+    release_tag: Mapped[str | None] = mapped_column(String(250))
+
+
+class ApplicationPackage(Base):
+    __tablename__ = "application_packages"
+
+    # The agent owns this UUID. The catalog holds only its reviewed association.
+    package_id: Mapped[UUID] = mapped_column(primary_key=True)
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="RESTRICT"), index=True)
+
+
+class StudioRelease(Base):
+    __tablename__ = "studio_releases"
+
+    application_id: Mapped[int] = mapped_column(ForeignKey("applications.id", ondelete="CASCADE"), primary_key=True)
+    repository_url: Mapped[str] = mapped_column(String(250))
+    commit: Mapped[str] = mapped_column(String(40))
+    profile: Mapped[str] = mapped_column(String(16))
+    manifest_document: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    manifest_digest: Mapped[str] = mapped_column(String(71))
+    build: Mapped[dict] = mapped_column(JSON, default=dict)
+    staged_image: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    approved_package_id: Mapped[UUID | None]
+    revision: Mapped[int] = mapped_column(default=1)
+
+    __mapper_args__ = {"version_id_col": revision}
+
+    @property
+    def status(self) -> PackageStatus:
+        if self.approved_package_id is not None:
+            return "approved"
+        return "awaiting_approval" if self.staged_image is not None else "awaiting_image"
 
 
 class SavedApplication(Base):

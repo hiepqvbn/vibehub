@@ -46,7 +46,7 @@ def run(directory: str) -> int:
     settings = Settings(
         _env_file=None, profile="local", data_dir=Path(directory), database_url=db_url,
         frontend_port=frontend, backend_port=backend, lan_ip=None, self_registration=True,
-        runtime_operator="browser-admin" if image else "",
+        runtime_operator="browser-admin" if image else "", runtime_gui_approval=bool(image),
     )
     migrate(settings)
     engine = engine_for(settings)
@@ -72,15 +72,19 @@ def run(directory: str) -> int:
         "VIBEHUB_FRONTEND_PORT": str(frontend),
         "VIBEHUB_BACKEND_PORT": str(backend),
         "VIBEHUB_RUNTIME_OPERATOR": settings.runtime_operator,
+        "VIBEHUB_RUNTIME_GUI_APPROVAL": str(settings.runtime_gui_approval).lower(),
         "VIBEHUB_VITE_CACHE_DIR": str(Path(directory) / "vite-cache"),
     }
     with ExitStack() as stack:
         if image:
             sys.path.insert(0, str(ROOT / "backend" / "tests"))
             from runtime_test_support import InventoryRuntime
+            from runtime_agent.preparation import prepare
 
             runtime = InventoryRuntime(settings, image, range(19840, 19880))
             stack.callback(runtime.clean)
+            prepare(runtime.store, settings.runtime_docker_socket, ROOT / "backend/tests/fixtures/inventory-v03.yaml",
+                    "inventory-v03", image, image)
             stack.enter_context(runtime.running())
         with subprocess.Popen([sys.executable, "scripts/dev.py"], cwd=ROOT, env=env) as server:
             try:

@@ -4,7 +4,7 @@ import { Link, Outlet } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { AppStatus } from '../../api/contracts'
 import { EmptyState, ErrorState, Loading, PageIntro } from '../../components/Interface'
-import { statuses, studioImport } from '../../copy'
+import { hostingStatuses, packageReview, statuses, studioImport } from '../../copy'
 import { dateLabel, usePageTitle, useResource } from '../../utils/resources'
 import { AppIcon } from '../catalog/AppCard'
 
@@ -12,8 +12,8 @@ export function StudioLayout() {
   return <div className="container page staff-page"><Outlet /></div>
 }
 
-export function StatusBadge({ status }: { status: AppStatus }) {
-  return <span className={`status-badge status-${status}`}>{statuses[status]}</span>
+export function StatusBadge({ status, withLabel = false }: { status: AppStatus; withLabel?: boolean }) {
+  return <span className={`status-badge status-${status}`}>{withLabel && `${packageReview.listing} · `}{statuses[status]}</span>
 }
 
 export function Dashboard({ admin = false, review = false }: { admin?: boolean; review?: boolean }) {
@@ -57,7 +57,11 @@ export function Dashboard({ admin = false, review = false }: { admin?: boolean; 
                 <Link to={`${index}/apps/${app.id}`}>{app.name}</Link>
                 <p>{[admin ? app.creator : '', app.category?.name, dateLabel.format(new Date(app.updated_at))].filter(Boolean).join(' · ')}</p>
               </div>
-              <div className="listing-state"><StatusBadge status={app.status} />{app.is_featured && <span className="tag">Featured</span>}</div>
+              <div className="listing-state">
+                <StatusBadge status={app.status} withLabel />
+                {app.hosting_status !== 'unchecked' && <span className="connection-hint">{hostingStatuses[app.hosting_status]}</span>}
+                {app.is_featured && <span className="tag">Featured</span>}
+              </div>
               <div className="listing-actions">
                 {!admin && <Link className="button secondary compact" to={`${index}/apps/${app.id}/preview`}>Preview</Link>}
                 <Link className="button secondary compact" to={`${index}/apps/${app.id}`}>

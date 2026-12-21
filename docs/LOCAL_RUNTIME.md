@@ -24,8 +24,9 @@ engine and the existing `inventory-vibehub-test:local` image.
 2. Review and approve the local Inventory package from the sibling checkout.
    The same local image supplies the Python interpreter for the fixed relay.
    The approval command prints both immutable image IDs. The optional
-   `--catalog-slug inventory` links the package to the Inventory listing in
-   your Studio and on its public page after publication.
+   `--catalog-slug inventory` provides the legacy listing link. Use the Admin
+   Console to associate the approval by application ID. An existing Inventory
+   approval can be reused directly in the console.
 
    ```sh
    cd backend
@@ -131,4 +132,10 @@ VIBEHUB_TEST_IMAGE=inventory-vibehub-test:local make test-browser
 suites accept `VIBEHUB_TEST_INVENTORY_MANIFEST` for a different local path.
 They use a temporary catalog, a private agent directory, fresh test volumes,
 and spare ports. At cleanup they remove their own test resources.
+
+`make test-runtime` also builds a disposable Git repository with the creator
+workflow's build step. It simulates GitHub's metadata responses, then stages
+and approves the ZIP using the terminal commands and verifies installation on
+the real Docker engine. The test checks a failed manifest, a changed image,
+unauthorized access, two independent copies, and catalog publication.
 [Verification record](V04A_VERIFICATION.md)

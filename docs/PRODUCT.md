@@ -14,16 +14,16 @@ Anyone who builds a useful app can also share it here.
 - Curate useful apps with reviewed metadata and working links. Seed fictional
   examples only in the separate demonstration catalog.
 
-## Experiences in v0.4a.1
+## Experiences in v0.4a.3
 
 | Area | Purpose |
 | --- | --- |
 | Home | Find a useful app through search, categories, and featured listings. |
-| Explore | Compare public applications and see which ways to use each one are available. |
+| Explore | Compare ways to use an app and install eligible local packages. |
 | My Apps | Launch and manage personal shortcuts and managed instances. |
 | Saved | Keep account bookmarks for public listings. |
-| VibeHub Studio | Maintain personal listings, preview private drafts, and submit them for review. |
-| Admin Console | Manage accounts, submissions, catalog entries, categories, and local runtime information. |
+| VibeHub Studio | Import or update a listing, check compatibility, distribute software, and install private copies. |
+| Admin Console | Review catalog submissions and associate or approve trusted local packages. |
 
 Guests browse and use public distribution options. A registered member is a
 Viber and can both use and share applications. Admins can switch between the
@@ -33,6 +33,11 @@ permission for one configured operator on a loopback-only catalog.
 Saved bookmarks and installations have separate lifecycles. A Viber can keep
 a Studio listing private, submit it for public review, or install a separate
 copy when a package is approved and their account is eligible.
+
+Creators can share GitHub source, a download, a public website, self-hosting
+instructions, or managed hosting. A source-only listing can pass review.
+Each managed copy gets independent local storage and reports readiness from
+the app's health check. [Distribution](APP_DISTRIBUTION.md)
 
 ## Success measures
 

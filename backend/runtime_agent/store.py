@@ -34,6 +34,7 @@ class Approval(Message):
     relay_image_id: ImageId
     user: NonRootUser
     catalog_slug: CatalogSlug | None = None
+    artifact_digest: ImageId | None = None
     approved: bool = True
     approved_at: datetime = Field(default_factory=now)
 

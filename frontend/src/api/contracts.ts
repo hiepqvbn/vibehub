@@ -1,7 +1,7 @@
 export type Role = 'admin' | 'user'
 export type IconKey = 'home' | 'wallet' | 'checklist' | 'heart' | 'book' | 'palette' | 'tools'
 export type Platform = 'web' | 'ios' | 'android' | 'macos' | 'windows' | 'linux'
-export type Method = 'browser' | 'download' | 'self_host'
+export type Method = 'browser' | 'download' | 'source' | 'self_host' | 'managed'
 export type Sort = 'recent' | 'name'
 export type AppStatus = 'draft' | 'pending_review' | 'published' | 'rejected' | 'archived'
 export type StudioAction = 'submit' | 'withdraw' | 'archive' | 'restore'
@@ -44,7 +44,8 @@ export interface AdminSettings {
 export type InstanceIcon = 'initials' | 'catalog' | 'box' | 'heart' | 'wallet' | 'photos' | 'video' | 'tools'
 export type InstanceColor = 'indigo' | 'blue' | 'mint' | 'rose' | 'amber' | 'slate'
 export type RuntimeState =
-  'installing' | 'starting' | 'running' | 'stopped' | 'unhealthy' | 'error' | 'unavailable' | 'removing' | 'removed'
+  'installing' | 'starting' | 'checking_readiness' | 'running' | 'stopped' | 'unhealthy' | 'error' | 'unavailable'
+  | 'removing' | 'removed'
 export type LifecycleAction = 'start' | 'stop' | 'restart' | 'recreate'
 
 export interface InstanceRuntime {
@@ -64,6 +65,14 @@ export interface ApprovedPackage {
   authentication: 'none' | 'standalone'
   available: boolean
   reason: string | null
+  storage_count: number | null
+}
+
+export interface InstallListing {
+  id: number
+  name: string
+  icon_url: string | null
+  category: Category | null
 }
 
 export interface InstallOptions {
@@ -71,6 +80,8 @@ export interface InstallOptions {
   reason: string | null
   availability: RuntimeAvailability | null
   approved_packages: number | null
+  application: InstallListing | null
+  installable_applications: number[]
   packages: ApprovedPackage[]
   instances: InstanceCardData[]
 }
@@ -100,6 +111,7 @@ export interface InstallInput {
   package_id: string
   install_key: string
   display_name: string | null
+  application_id?: number
 }
 
 export interface RuntimeUsage {
@@ -159,6 +171,7 @@ export interface Catalog {
   categories: Category[]
   tags: string[]
   demo: boolean
+  installation_eligible: boolean
 }
 
 export interface Screenshot {
@@ -176,6 +189,7 @@ export interface ListingCardData {
   tags: string[]
   platforms: Platform[]
   methods: Method[]
+  installable: boolean
   is_featured: boolean
   published_at: string | null
   updated_at: string
@@ -206,6 +220,8 @@ export interface ManagedCardData extends ListingCardData {
   id: number
   status: AppStatus
   visibility: Visibility
+  package_status: PackageStatus
+  hosting_status: HostingStatus
 }
 
 export interface ManagedApp extends ListingData {
@@ -215,6 +231,9 @@ export interface ManagedApp extends ListingData {
   revision: number
   keywords: string[]
   review_note: string
+  package_release: PackageRelease | null
+  source_repository: RepositorySource | null
+  compatibility_report: CompatibilityReport | null
 }
 
 export interface AppInput {
@@ -237,6 +256,64 @@ export interface AppInput {
 }
 
 export type ManifestProfile = 'local' | 'inventory-v03'
+export type Architecture = 'arm64' | 'amd64'
+export type PackageStatus = 'untracked' | 'awaiting_image' | 'awaiting_approval' | 'approved'
+export type HostingStatus = 'unchecked' | 'source_only' | 'manifest_missing' | 'issues' | 'check_unavailable'
+  | 'package_review' | 'awaiting_approval' | 'approved' | 'installable' | 'unavailable'
+export type BuildStatus = 'waiting' | 'queued' | 'running' | 'failed' | 'artifact_missing' | 'artifact_ready'
+
+export interface SourcePin {
+  repository_url: string
+  commit: string
+  profile: ManifestProfile
+}
+
+export interface SourcePreview extends SourcePin {
+  manifest_digest: string | null
+  build_issue: string | null
+}
+
+export interface RepositorySource {
+  repository_url: string
+  repository_id: number | null
+  commit: string | null
+  manifest_version: string | null
+  release_tag: string | null
+}
+
+export interface ImportTarget {
+  id: number
+  name: string
+  status: AppStatus
+}
+
+export type ImportField = 'name' | 'short_description' | 'description' | 'version' | 'license' | 'tags'
+  | 'repository' | 'download'
+
+export interface ImportSelection {
+  preview_id: string
+  separate_import?: boolean
+}
+
+export interface BuildArtifact {
+  id: number
+  architecture: Architecture
+  digest: string
+}
+
+export interface PackageRelease {
+  source: SourcePreview
+  manifest: {
+    spec_version: string
+    app: { id: string; version: string }
+    package: { architectures: Architecture[] }
+    http: { internal_port: number; health_path: string }
+    storage: Array<{ path: string }>
+  }
+  build: { status: BuildStatus; run_id: number | null; artifacts: BuildArtifact[] }
+  stage: { run_id: number; artifact: BuildArtifact; image_id: string } | null
+  status: PackageStatus
+}
 export type CompatibilityStatus = 'ready_for_review' | 'needs_attention' | 'missing' | 'unavailable'
 export type CheckStatus = 'passed' | 'needs_attention' | 'unverified'
 
@@ -245,7 +322,7 @@ export interface ManifestSummary {
   application_id: string
   version: string
   artifact: 'image' | 'recipe'
-  architectures: Array<'arm64' | 'amd64'>
+  architectures: Architecture[]
   internal_port: number
   health_path: string
   storage_paths: string[]
@@ -267,6 +344,37 @@ export interface ImportPreview {
   homepage: string | null
   report: CompatibilityReport
   notices: string[]
+  source?: SourcePreview | null
+  repository: RepositorySource | null
+  preview_id: string
+  existing: ImportTarget[]
+  linkable: ImportTarget[]
+}
+
+export interface PackageConsoleData {
+  enabled: boolean
+  reason: string | null
+  packages: Array<ApprovedPackage & { application: ImportTarget | null; associated: boolean; legacy: boolean }>
+  applications: ImportTarget[]
+  candidates: Array<{ id: string; name: string; version: string; architecture: Architecture }>
+  gui_approval: boolean
+}
+
+export interface LocalPackageReview {
+  id: string
+  profile: ManifestProfile
+  architecture: Architecture
+  image_id: string
+  relay_image_id: string
+  manifest_digest: string | null
+  review_token: string | null
+  manifest: PackageRelease['manifest'] & {
+    app: { name: string; repository?: string | null }
+    network: { ingress: string; egress: string }
+    authentication: { mode: 'none' | 'standalone' }
+    storage: Array<{ path: string; name: string }>
+    configuration: Array<{ key: string; required: boolean; secret: boolean }>
+  }
 }
 
 export interface AppPage {

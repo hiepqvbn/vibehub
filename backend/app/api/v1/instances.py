@@ -5,7 +5,8 @@ from fastapi import APIRouter, Query, Response
 from app.api.dependencies import Actor, DB, RuntimeAccess
 from app.core.errors import Problem
 from app.instance_schemas import (
-    InstallInput, InstallOptions, InstanceCard, InstanceDetail, InstanceInput, InstanceName, LaunchDestination, PinInput,
+    InstallInput, InstallOptions, InstallStatusInput, InstanceCard, InstanceDetail, InstanceInput, InstanceName,
+    LaunchDestination, PinInput,
 )
 from app.schemas import Slug
 from app.services import instances, managed
@@ -37,6 +38,11 @@ def packages(
 @router.post("/install", status_code=201)
 def install(payload: InstallInput, db: DB, actor: Actor, access: RuntimeAccess) -> InstanceDetail:
     return managed.install(db, actor, access, payload)
+
+
+@router.post("/install/status")
+def install_status(payload: InstallStatusInput, db: DB, actor: Actor, access: RuntimeAccess) -> InstanceDetail:
+    return managed.install_status(db, actor, access, payload.install_key)
 
 
 @router.get("/{instance_id}")

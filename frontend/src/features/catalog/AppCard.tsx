@@ -1,5 +1,5 @@
 import {
-  Bookmark, BookOpen, ClipboardCheck, Download, Globe, HeartPulse, House,
+  Bookmark, BookOpen, ClipboardCheck, CodeXml, Download, Globe, HeartPulse, House,
   Palette, Server, Wallet, Wrench, type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -16,7 +16,7 @@ const categoryGlyphs: Record<IconKey, LucideIcon> = {
 }
 
 export const methodIcons: Record<Method, LucideIcon> = {
-  browser: Globe, download: Download, self_host: Server,
+  browser: Globe, download: Download, source: CodeXml, self_host: Server, managed: Download,
 }
 
 export function CategoryGlyph({ icon, size = 20 }: { icon: IconKey; size?: number }) {
@@ -95,7 +95,8 @@ export function AppCard({ app }: { app: AppCardData }) {
       <div className="app-card-meta">
         {app.methods.length ? app.methods.map(method => {
           const Icon = methodIcons[method]
-          return <span className="method-pill" key={method}><Icon size={13} aria-hidden="true" />{methods[method]}</span>
+          return <span className="method-pill" key={method}><Icon size={13} aria-hidden="true" />
+            {method === 'managed' && app.installable ? 'Installable' : methods[method]}</span>
         }) : app.tags.slice(0, 2).map(tag => <span className="tag" key={tag}>{tag}</span>)}
       </div>
     </article>

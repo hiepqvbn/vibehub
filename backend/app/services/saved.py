@@ -8,13 +8,15 @@ from app.db.database import utc_now
 from app.models import Application, SavedApplication, User
 from app.schemas import AppCard, BookmarkImport, BookmarkImportResult
 from app.services.catalog import card_fields
+from app.services.package_links import associated_applications
 
 
 def list_saved(db: Session, actor: User) -> list[AppCard]:
     query = repo.published_apps().join(SavedApplication).where(
         SavedApplication.owner_id == actor.id,
     ).order_by(SavedApplication.saved_at.desc(), Application.id.desc())
-    return [AppCard(**card_fields(app)) for app in db.scalars(query)]
+    supported = associated_applications(db)
+    return [AppCard(**card_fields(app, has_package=app.id in supported)) for app in db.scalars(query)]
 
 
 def insert_bookmarks(db: Session, actor: User, app_ids: list[int]) -> int:

@@ -2,8 +2,9 @@
 
 Manifest version **0.1** defines the local package contract for v0.4a.
 Applications serve a single HTTP origin at the root and keep persistent data
-inside the directories they declare. VibeHub validates manifests and approves
-locally available images through the terminal.
+inside the directories they declare. VibeHub validates manifests. The
+operator approves exact local images in the terminal or through the optional
+prepared-candidate workflow in Admin Console.
 
 | Level | Compatibility | Requirements |
 | --- | --- | --- |
@@ -79,6 +80,13 @@ selected profile and its static configuration checks. To reach Level 2,
 review a matching image or recipe. To establish Level 3, exercise an
 approved package and verify readiness, lifecycle, and independent storage
 using disposable data. [Studio import](STUDIO.md) · [Package approval](PACKAGE_APPROVAL.md)
+
+GitHub inspection records the repository and commit used to read the
+manifest. The release tag, manifest app version, catalog version, and
+immutable image ID are independent fields. Source inspection and local image
+approval alone establish no link between a commit and an image. The
+creator artifact workflow can record evidence for its specific pinned build.
+[Application identity](APP_IDENTITY.md)
 
 ## Inventory's reviewed profile
 

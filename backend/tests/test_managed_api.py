@@ -150,7 +150,7 @@ def test_operator_can_install_their_private_studio_listing(settings, monkeypatch
         other = add(admin, {"name": "Another private draft"})
         packages = [
             approved_package(catalog_slug=own["slug"]), approved_package(catalog_slug=other["slug"]),
-            approved_package(catalog_slug="missing-listing"),
+            approved_package(catalog_slug="missing-listing"), approved_package(),
         ]
 
         def call(_self, command, _model, **_kwargs):
@@ -169,7 +169,11 @@ def test_operator_can_install_their_private_studio_listing(settings, monkeypatch
         assert admin.get(options, params=scoped).status_code == 404
         assert operator.get(options, params={"application_id": other["id"]}).status_code == 404
         assert operator.get(options, params={"application_slug": own["slug"]}).status_code == 404
-        assert [item["catalog_slug"] for item in operator.get(options).json()["packages"]] == [own["slug"], None, None]
+        assert [item["catalog_slug"] for item in operator.get(options).json()["packages"]] == [own["slug"], None]
+        for hidden in packages[1:3]:
+            assert operator.post(f"{APPS}/install", json={
+                "package_id": str(hidden.id), "install_key": str(uuid4()),
+            }).status_code == 404
         assert len(operator.get(options, params=scoped).json()["packages"]) == 1
         installed = operator.post(f"{APPS}/install", json={
             "package_id": str(packages[0].id), "install_key": str(uuid4()), "display_name": "Private instance",

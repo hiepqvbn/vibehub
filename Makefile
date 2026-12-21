@@ -47,7 +47,7 @@ test-browser:
 	"$(VENV_PYTHON)" scripts/test_browser.py
 
 test-runtime:
-	cd backend && VIBEHUB_TEST_IMAGE="$(VIBEHUB_TEST_IMAGE)" "$(VENV_PYTHON)" -m pytest -q tests/test_runtime_docker.py
+	cd backend && VIBEHUB_TEST_IMAGE="$(VIBEHUB_TEST_IMAGE)" "$(VENV_PYTHON)" -m pytest -q tests/test_runtime_docker.py tests/test_release_docker.py
 
 build:
 	npm --prefix frontend run build

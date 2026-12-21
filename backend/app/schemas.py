@@ -4,18 +4,20 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import (
-    BaseModel, BeforeValidator, ConfigDict, Field, HttpUrl, StringConstraints,
+    BaseModel, BeforeValidator, ConfigDict, Field, HttpUrl, StringConstraints, UUID4,
     field_validator, model_validator,
 )
 
 from app.core.text import folded
+from app.package_schemas import HostingStatus, PackageStatus, ReleaseView, SourcePin
+from app.source_schemas import CompatibilityReport, RepositorySource
 
 Role = Literal["admin", "user"]
 Status = Literal["draft", "pending_review", "published", "rejected", "archived"]
 Visibility = Literal["private", "catalog"]
 Icon = Literal["home", "wallet", "checklist", "heart", "book", "palette", "tools"]
 Platform = Literal["web", "ios", "android", "macos", "windows", "linux"]
-Method = Literal["browser", "download", "self_host"]
+Method = Literal["browser", "download", "source", "self_host", "managed"]
 Sort = Literal["recent", "name"]
 StudioAction = Literal["submit", "withdraw", "archive", "restore"]
 ModerationAction = Literal["publish", "reject", "archive"]
@@ -173,7 +175,7 @@ class Links(Input):
     @model_validator(mode="after")
     def releases_belong_to_repository(self):
         if self.repository and self.download:
-            repo = (HttpUrl(self.repository).path or "").strip("/").removesuffix(".git").casefold()
+            repo = (HttpUrl(self.repository).path or "").strip("/").casefold().removesuffix(".git")
             release_repo = "/".join((HttpUrl(self.download).path or "").strip("/").split("/")[:2]).casefold()
             if repo != release_repo:
                 raise ValueError("The release must belong to the listed GitHub repository.")
@@ -212,6 +214,12 @@ class AppInput(Input):
         return list(values.values())
 
 
+class AppCreate(AppInput):
+    source: SourcePin | None = None
+    preview_id: UUID4 | None = None
+    separate_import: bool = False
+
+
 class AppUpdate(AppInput):
     revision: int = Field(ge=1)
 
@@ -242,6 +250,7 @@ class ListingCard(BaseModel):
     tags: list[str]
     platforms: list[Platform]
     methods: list[Method]
+    installable: bool = False
     is_featured: bool
     published_at: datetime | None
     updated_at: datetime
@@ -272,6 +281,8 @@ class ManagedCard(ListingCard):
     id: int
     status: Status
     visibility: Visibility
+    package_status: PackageStatus = "untracked"
+    hosting_status: HostingStatus = "unchecked"
 
 
 class ManagedApp(ListingDetail):
@@ -281,12 +292,16 @@ class ManagedApp(ListingDetail):
     revision: int
     keywords: list[str]
     review_note: str
+    package_release: ReleaseView | None = None
+    source_repository: RepositorySource | None = None
+    compatibility_report: CompatibilityReport | None = None
 
 
 class CatalogView(BaseModel):
     categories: list[CategoryView]
     tags: list[str]
     demo: bool
+    installation_eligible: bool = False
 
 
 class AppQuery(Input):
@@ -294,6 +309,7 @@ class AppQuery(Input):
     category: Slug | None = None
     tag: str = Field(default="", max_length=40)
     method: Method | None = None
+    installable: bool = False
     platform: Platform | None = None
     sort: Sort = "recent"
     featured: bool | None = None
