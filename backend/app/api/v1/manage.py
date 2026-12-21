@@ -50,7 +50,7 @@ def apply_import(app_id: int, payload: ApplyImport, request: Request, db: DB, ac
     app = repo.require_listing(db, repo.studio_apps(actor), app_id)
     listings.check_revision(app, payload.revision)
     preview = request.app.state.import_previews.get(actor, payload.preview_id)
-    studio_imports.apply(db, app, payload, preview.result)
+    studio_imports.apply(db, app, payload, preview)
     return listings.managed_detail(app)
 
 

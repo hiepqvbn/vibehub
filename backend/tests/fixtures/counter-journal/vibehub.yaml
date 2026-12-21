@@ -1,0 +1,29 @@
+spec_version: "0.1"
+app:
+  id: org.example.counter-journal
+  name: Counter Journal
+  version: "2.3.0"
+  description: A test journal that stores one text entry.
+package:
+  architectures: [arm64, amd64]
+  build:
+    context: service
+    dockerfile: container/Journal.Dockerfile
+http:
+  internal_port: 7419
+  health_path: /readyz
+storage:
+  - name: journal
+    path: /var/journal/entries
+    config_key: JOURNAL_DATA_DIR
+configuration:
+  - key: JOURNAL_DATA_DIR
+    required: true
+  - key: JOURNAL_PORT
+    required: true
+network:
+  ingress: loopback
+  egress: deny
+authentication:
+  mode: none
+capabilities: [health]

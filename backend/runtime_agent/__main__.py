@@ -44,6 +44,7 @@ def main() -> None:
             manifest = load_manifest(args.manifest)
             if args.profile:
                 manifest.local_authentication(args.profile)
+                manifest.check_local_configuration()
             print(f"Valid spec {manifest.spec_version} · {manifest.app.id} {manifest.app.version}")
             return
         settings = Settings()

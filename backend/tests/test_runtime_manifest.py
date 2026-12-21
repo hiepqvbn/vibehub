@@ -1,10 +1,52 @@
 from pathlib import Path
 
 import pytest
+import yaml
 
-from runtime_agent.manifest import ManifestError, load_manifest
+from runtime_agent.manifest import ManifestError, load_manifest, parse_manifest
+from test_studio_imports import VALID_MANIFEST
 
 FIXTURE = Path(__file__).parent / "fixtures" / "inventory-v03.yaml"
+GENERIC_DOCUMENT = (FIXTURE.parent / "counter-journal" / "vibehub.yaml").read_text()
+
+
+@pytest.mark.parametrize(("document", "app_id", "port", "health", "path", "authentication"), [
+    (GENERIC_DOCUMENT, "org.example.counter-journal", 7419, "/readyz", "/var/journal/entries", "none"),
+    (VALID_MANIFEST, "org.example.desk-notes", 8080, "/health", "/data/notes", "standalone"),
+])
+def test_unrelated_applications_follow_the_same_contract(document, app_id, port, health, path, authentication):
+    manifest = parse_manifest(document)
+    assert (manifest.app.id, manifest.http.internal_port, manifest.http.health_path) == (app_id, port, health)
+    assert manifest.storage[0].path == path
+    assert manifest.local_authentication("local") == authentication
+    manifest.check_local_configuration()
+    with pytest.raises(ManifestError, match="reviewed Inventory"):
+        manifest.local_authentication("inventory-v03")
+
+
+@pytest.mark.parametrize("field", ["spec_version", "app.id", "app.version", "package.architectures", "http.health_path",
+                                  "network.egress", "authentication.mode", "capabilities"])
+def test_generic_missing_required_field(field):
+    document = yaml.safe_load(GENERIC_DOCUMENT)
+    section, _, key = field.partition(".")
+    if key:
+        del document[section][key]
+    else:
+        del document[section]
+    with pytest.raises(ManifestError, match=field.replace(".", r"\.")):
+        parse_manifest(yaml.safe_dump(document))
+
+
+@pytest.mark.parametrize(("old", "new"), [("ingress: loopback", "ingress: instance_gateway"), ("egress: deny", "egress: allow")])
+def test_generic_manifest_cannot_opt_into_unsupported_networking(old, new):
+    manifest = parse_manifest(GENERIC_DOCUMENT.replace(old, new))
+    with pytest.raises(ManifestError, match="loopback ingress and denied egress"):
+        manifest.local_authentication("local")
+
+
+def test_generic_invalid_authentication_is_rejected():
+    with pytest.raises(ManifestError, match=r"authentication\.mode"):
+        parse_manifest(GENERIC_DOCUMENT.replace("mode: none", "mode: vibehub"))
 
 
 def test_inventory_contract_and_reviewed_local_profile():

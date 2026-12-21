@@ -2,6 +2,7 @@ import json
 import re
 from dataclasses import dataclass
 from http.client import HTTPException
+from pathlib import PurePosixPath
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
@@ -17,6 +18,7 @@ API_ORIGIN = "https://api.github.com"
 API_VERSION = "2026-03-10"
 JSON_MEDIA = "application/vnd.github+json"
 RAW_MEDIA = "application/vnd.github.raw+json"
+OBJECT_MEDIA = "application/vnd.github.object+json"
 SHA_MEDIA = "application/vnd.github.sha"
 MAX_JSON_SIZE = 1024 * 1024
 REPOSITORY_PATH = r"(?P<owner>[A-Za-z0-9][A-Za-z0-9-]{0,38})/(?P<name>[A-Za-z0-9_.-]{1,104})"
@@ -105,8 +107,8 @@ def read_document(path: str, media_type: str, limit: int) -> bytes | None:
         raise Problem(503, "GitHub is unreachable from this VibeHub server. Try again or inspect a local manifest.") from None
 
 
-def read_json(path: str) -> dict | None:
-    response = read_document(path, JSON_MEDIA, MAX_JSON_SIZE)
+def read_json(path: str, *, media_type: str = JSON_MEDIA) -> dict | None:
+    response = read_document(path, media_type, MAX_JSON_SIZE)
     if response is None:
         return None
     if len(response) > MAX_JSON_SIZE:
@@ -185,12 +187,21 @@ def default_commit(repo: Repository) -> str | None:
     return None
 
 
-def contents(ref: RepositoryRef, path: str, commit: CommitSha, limit: int = 0) -> bytes | None:
-    return read_document(f"{ref.path}/contents/{quote(path, safe='/')}?ref={commit}", RAW_MEDIA, limit)
+def contents_path(ref: RepositoryRef, path: str, commit: CommitSha) -> str:
+    return f"{ref.path}/contents/{quote(path, safe='/')}?ref={commit}"
+
+
+def content_kind(ref: RepositoryRef, path: str, commit: CommitSha) -> str | None:
+    data = read_json(contents_path(ref, str(PurePosixPath(path)), commit), media_type=OBJECT_MEDIA)
+    if data is None:
+        return None
+    if data.get("type") == "dir" or isinstance(data.get("entries"), list):
+        return "directory"
+    return "file" if data.get("type") == "file" else "other"
 
 
 def manifest_document(ref: RepositoryRef, commit: CommitSha) -> bytes | None:
-    return contents(ref, "vibehub.yaml", commit, MAX_MANIFEST_SIZE)
+    return read_document(contents_path(ref, "vibehub.yaml", commit), RAW_MEDIA, MAX_MANIFEST_SIZE)
 
 
 def positive_id(value: object) -> bool:

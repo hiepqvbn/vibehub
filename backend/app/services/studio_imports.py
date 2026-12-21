@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from threading import Lock
 from time import monotonic
@@ -12,11 +12,11 @@ from app import repositories as repo
 from app.core.errors import Problem
 from app.import_schemas import ApplyImport, ImportPreview, ImportTarget
 from app.models import Application, ApplicationSource, StudioRelease, User
-from app.package_schemas import SourcePreview
+from app.package_schemas import BuildProgress, SourcePreview
 from app.schemas import AppInput, Links
-from app.source_schemas import CompatibilityCheck, CompatibilityReport, ManifestSummary, RepositorySource
-from app.services import github
-from runtime_agent.manifest import Manifest, ManifestError, Profile, parse_manifest
+from app.source_schemas import CompatibilityCheck, CompatibilityReport, RepositorySource
+from app.services import compatibility, creator_builds, github
+from runtime_agent.manifest import Manifest, Profile, parse_manifest
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,7 @@ class InspectedSource:
     report: CompatibilityReport
     document: bytes | None = None
     manifest: Manifest | None = None
+    build: BuildProgress | None = None
 
 
 @dataclass(frozen=True)
@@ -56,60 +57,14 @@ class PreviewStore:
         raise Problem(404, "This import preview is unavailable. Inspect the application again.")
 
 
-def inspect_manifest(document: str | bytes, profile: Profile) -> tuple[CompatibilityReport, Manifest | None]:
-    try:
-        manifest = parse_manifest(document)
-    except ManifestError as error:
-        return CompatibilityReport(profile=profile, status="needs_attention", checks=[
-            CompatibilityCheck(label="Manifest validation", status="needs_attention", detail=str(error)),
-        ]), None
-
-    checks = [CompatibilityCheck(
-        label="Manifest validation", status="passed", detail=f"Valid VibeHub manifest version {manifest.spec_version}.",
-    )]
-    runtime_authentication = None
-    try:
-        runtime_authentication = manifest.local_authentication(profile)
-    except ManifestError as error:
-        checks.append(CompatibilityCheck(label="Runtime profile", status="needs_attention", detail=str(error)))
-    else:
-        checks.append(CompatibilityCheck(
-            label="Runtime profile", status="passed",
-            detail="The declared ingress, egress, and authentication satisfy this manifest profile.",
-        ))
-    if any(variable.secret and variable.required for variable in manifest.configuration):
-        checks.append(CompatibilityCheck(
-            label="Required secrets", status="needs_attention",
-            detail="The local runtime cannot supply required secret variables. Review how the app obtains them.",
-        ))
-    elif any(variable.required for variable in manifest.configuration):
-        checks.append(CompatibilityCheck(
-            label="Required configuration", status="unverified",
-            detail="Required variables need usable non-secret defaults in the reviewed image.",
-        ))
-    checks.extend([
-        CompatibilityCheck(label="Package image", status="unverified",
-                           detail="Review a local image for engine architecture, non-root user, port, and storage defaults."),
-        CompatibilityCheck(label="Managed installation", status="unverified",
-                           detail="Verify readiness and storage persistence on a disposable installation after image approval."),
-    ])
-    return CompatibilityReport(
-        profile=profile, status="needs_attention" if any(check.status == "needs_attention" for check in checks) else "ready_for_review",
-        manifest=ManifestSummary(
-            spec_version=manifest.spec_version, application_id=manifest.app.id, version=manifest.app.version,
-            artifact="image" if manifest.package.image else "recipe", architectures=manifest.package.architectures,
-            internal_port=manifest.http.internal_port, health_path=manifest.http.health_path,
-            storage_paths=[volume.path for volume in manifest.storage], ingress=manifest.network.ingress,
-            egress=manifest.network.egress, declared_authentication=manifest.authentication.mode,
-            runtime_authentication=runtime_authentication,
-        ), checks=checks,
-    ), manifest
-
-
 def local_preview(document: str, profile: Profile) -> ImportPreview:
-    report, manifest = inspect_manifest(document, profile)
+    report, manifest = compatibility.inspect_manifest(document, profile)
     draft = None
     if manifest is not None:
+        recipe = manifest.package.build
+        detail = (f"Review Dockerfile {recipe.dockerfile} and build context {recipe.context} in your checkout."
+                  if recipe else "Ask the operator to inspect a local image matching the manifest.")
+        report.checks.append(CompatibilityCheck(group="build", label="Local package", status="unverified", detail=detail))
         description = manifest.app.description or ""
         draft = AppInput(
             name=manifest.app.name, short_description=description[:180], description=description,
@@ -123,25 +78,25 @@ def inspect_github_commit(ref: github.RepositoryRef, commit: str, profile: Profi
     document = github.manifest_document(ref, commit)
     if document is None:
         source.build_issue = "This commit needs a root vibehub.yaml."
-        return InspectedSource(source, CompatibilityReport(profile=profile, status="missing", checks=[
-            CompatibilityCheck(label="Repository manifest", status="unverified", detail=source.build_issue),
-        ]))
+        report = compatibility.incomplete_report(profile, "missing", CompatibilityCheck(
+            key="manifest", label="Manifest validity", status="missing", detail=source.build_issue,
+            why="VibeHub needs a versioned contract to review a container for local installation.",
+            action="Add vibehub.yaml at the repository root. Copy the integration prompt for the contract and workflow.",
+            blocks="installation",
+        ))
+        report.commit = commit
+        return InspectedSource(source, report)
 
-    report, manifest = inspect_manifest(document, profile)
+    report, manifest = compatibility.inspect_manifest(document, profile)
+    report.commit = commit
     if manifest is None or report.status != "ready_for_review":
         source.build_issue = "Resolve the manifest compatibility findings before tracking a build."
-    else:
+    if manifest is not None:
         source.manifest_digest = f"sha256:{sha256(document).hexdigest()}"
-        recipe = manifest.package.build
-        try:
-            if recipe is None:
-                source.build_issue = "Declare package.build in vibehub.yaml to use the creator CI workflow."
-            elif github.contents(ref, recipe.dockerfile, commit) is None:
-                source.build_issue = "The manifest’s Dockerfile was not found at this commit."
-            elif github.contents(ref, github.WORKFLOW_PATH, commit) is None:
-                source.build_issue = f"Add {github.WORKFLOW_PATH} to build this commit in GitHub Actions."
-        except Problem as error:
-            source.build_issue = error.detail
+        files = creator_builds.inspect_files(ref, commit, manifest.package.build)
+        report.checks.extend(files)
+        if source.build_issue is None:
+            source.build_issue = next((check.detail for check in files if check.blocks), None)
     return InspectedSource(source, report, document, manifest)
 
 
@@ -161,20 +116,44 @@ def github_preview(ref: github.RepositoryRef, profile: Profile) -> Preview:
             source = SourcePreview(repository_url=ref.url, commit=commit, profile=profile)
             inspected = inspect_github_commit(ref, commit, profile)
             source, report, manifest = inspected.source, inspected.report, inspected.manifest
-            if source.build_issue is None:
+            if source.build_issue is None and manifest is not None:
                 prepared = inspected
+                try:
+                    build = github.build_progress(ref, commit, manifest.package.architectures)
+                except Problem as error:
+                    can_check_release = error.status not in {429, 503}
+                    report.checks.append(CompatibilityCheck(
+                        group="build", label="Package artifacts", status="unverified", detail=error.detail,
+                        action="Recheck compatibility or refresh the tracked build when GitHub is available.",
+                    ))
+                else:
+                    prepared = replace(prepared, build=build)
+                    report.build_run_id = build.run_id
+                    report.checks.append(creator_builds.artifacts_check(build, manifest.package.architectures))
         else:
-            report = CompatibilityReport(profile=profile, status="unavailable", checks=[
-                CompatibilityCheck(label="Repository commit", status="unverified",
-                                   detail="GitHub did not provide an exact commit for the default branch."),
-            ])
+            report = compatibility.incomplete_report(profile, "unavailable", CompatibilityCheck(
+                label="Repository commit", status="unverified", detail="GitHub did not provide an exact default-branch commit.",
+                action="Check that the repository has a default branch with a commit, then recheck compatibility.",
+                blocks="creator_build",
+            ))
     except Problem as error:
         can_check_release = error.status not in {429, 503}
         if source is not None:
             source.build_issue = error.detail
-        report = CompatibilityReport(profile=profile, status="unavailable", checks=[
-            CompatibilityCheck(label="Repository manifest", status="unverified", detail=error.detail),
-        ])
+        report = compatibility.incomplete_report(profile, "unavailable", CompatibilityCheck(
+            key="manifest", label="Repository manifest", status="unverified", detail=error.detail,
+            action="Recheck GitHub when available or inspect a local copy of the manifest.", blocks="creator_build",
+        ))
+        report.commit = commit
+
+    report.checks.append(CompatibilityCheck(
+        label="Source repository", status="passed",
+        detail="Studio read this public repository at the pinned commit." if report.status != "unavailable"
+        else "Studio read public repository metadata. The source inspection is incomplete.",
+    ))
+    if source and source.build_issue and manifest is not None:
+        report.checks.append(CompatibilityCheck(group="build", label="Package artifacts", status="unverified",
+                                               detail="Resolve the manifest or build findings before checking the workflow run."))
 
     if can_check_release:
         try:
@@ -270,15 +249,44 @@ def tracked_release(preview: Preview) -> StudioRelease | None:
     return StudioRelease(
         repository_url=prepared.source.repository_url, commit=prepared.source.commit, profile=prepared.source.profile,
         manifest_digest=prepared.source.manifest_digest, manifest_document=prepared.document,
+        build=prepared.build.model_dump(mode="json") if prepared.build else {},
     )
 
 
-def apply(db: Session, app: Application, payload: ApplyImport, result: ImportPreview) -> None:
+def track_release(app: Application, candidate: StudioRelease) -> StudioRelease:
+    release = app.package_release
+    if release is None:
+        app.package_release = candidate
+        return candidate
+    if (release.repository_url, release.commit, release.profile) == (
+        candidate.repository_url, candidate.commit, candidate.profile,
+    ):
+        return release
+    if parse_manifest(release.manifest_document).app.id != parse_manifest(candidate.manifest_document).app.id:
+        raise Problem(409, "Keep the existing app.id to track a new release of this application. Use a separate listing for a different app.")
+    release.repository_url = candidate.repository_url
+    release.commit = candidate.commit
+    release.profile = candidate.profile
+    release.manifest_document = candidate.manifest_document
+    release.manifest_digest = candidate.manifest_digest
+    release.build = candidate.build
+    release.staged_image = None
+    release.approved_package_id = None
+    return release
+
+
+def apply(db: Session, app: Application, payload: ApplyImport, preview: Preview) -> None:
+    result = preview.result
     if app.status == "archived":
         raise Problem(409, "Restore this listing before updating its compatibility report.")
     if result.repository and not matches_repository(app, result.repository):
         if existing_repository(app) or not payload.link_repository or app.status not in {"draft", "rejected"}:
             raise Problem(409, "Choose a listing for this repository, or explicitly link an unlinked draft.")
+    if payload.track_build:
+        candidate = tracked_release(preview)
+        if candidate is None:
+            raise Problem(422, "Resolve the compatibility and build-file findings before tracking this commit.")
+        track_release(app, candidate)
     if payload.fields:
         if app.status not in {"draft", "rejected"}:
             raise Problem(409, "Save the report by itself while this listing is published or in review.")

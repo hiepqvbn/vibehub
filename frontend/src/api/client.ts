@@ -3,7 +3,7 @@ import type {
   CategoryInput, ImportField, ImportPreview, ImportSelection, ImportTarget, Infrastructure, InstallInput, InstallOptions,
   InstallTarget, InstanceCardData, InstanceDetail, InstanceInput, LifecycleAction, LocalPackageReview, ManagedApp,
   ManagedCardData, ManifestProfile, ModerationAction, PackageConsoleData, PackageRelease, RegistrationPolicy,
-  Role, RuntimeUsage, SessionAccount, SourcePin, StudioAction,
+  Role, RuntimeUsage, SessionAccount, StudioAction,
 } from './contracts'
 
 const API = '/api/v1'
@@ -112,11 +112,10 @@ export const api = {
   }),
   saveApp: (id: number, body: AppInput & { revision: number }) =>
     request<ManagedApp>(`/manage/apps/${id}`, { method: 'PUT', body }),
-  applyImport: (id: number, body: { preview_id: string; revision: number; link_repository: boolean; fields: ImportField[] }) =>
+  applyImport: (id: number, body: {
+    preview_id: string; revision: number; link_repository: boolean; fields: ImportField[]; track_build: boolean
+  }) =>
     request<ManagedApp>(`/manage/apps/${id}/import`, { method: 'POST', body }),
-  trackPackage: (id: number, source: SourcePin) => request<PackageRelease>(`/manage/apps/${id}/package`, {
-    method: 'PUT', body: source,
-  }),
   refreshPackage: (id: number) => request<PackageRelease>(`/manage/apps/${id}/package/refresh`, { method: 'POST' }),
   transition: (id: number, revision: number, action: StudioAction) =>
     request<ManagedApp>(`/manage/apps/${id}/transition`, { method: 'POST', body: { revision, action } }),

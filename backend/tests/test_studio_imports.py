@@ -106,7 +106,7 @@ def test_authenticated_github_import_previews_and_keeps_review_explicit(client, 
             (RELEASE_PATH, github.JSON_MEDIA),
         ]
         assert preview["source"]["commit"] == COMMIT
-        assert "package.build" in preview["source"]["build_issue"]
+        assert "build recipe" in preview["source"]["build_issue"]
         assert preview["homepage"] == "https://notes.example.org/"
         draft = preview["draft"]
         assert draft["name"] == "Desk Notes"
@@ -123,7 +123,10 @@ def test_authenticated_github_import_previews_and_keeps_review_explicit(client, 
         assert report["status"] == "ready_for_review"
         assert report["manifest"]["version"] == "1.2.0"
         assert report["manifest"]["storage_paths"] == ["/data/notes"]
-        assert [check["status"] for check in report["checks"]] == ["passed", "passed", "unverified", "unverified"]
+        assert report["commit"] == COMMIT
+        assert {check["group"] for check in report["checks"]} == {"application", "build", "runtime", "verification"}
+        assert all(check["status"] == "unverified" for check in report["checks"] if check["group"] == "verification")
+        assert next(check for check in report["checks"] if check["label"] == "GitHub build recipe")["blocks"] == "creator_build"
         assert viber.get(APP_API).json() == []
         created = viber.post(APP_API, json={**draft, "preview_id": preview["preview_id"]})
         assert created.status_code == 201
@@ -154,9 +157,9 @@ def test_offline_import_checks_policy_and_shares_the_inventory_profile(admin, mo
     with_secret = VALID_MANIFEST + "configuration:\n  - key: SERVICE_SECRET\n    required: true\n    secret: true\n"
     unresolved = admin.post(f"{IMPORTS}/manifest", json={"content": with_secret}).json()
     assert unresolved["report"]["status"] == "needs_attention"
-    assert next(check for check in unresolved["report"]["checks"] if check["label"] == "Required secrets")[
-        "status"
-    ] == "needs_attention"
+    secret = next(check for check in unresolved["report"]["checks"] if check["label"] == "Required secrets")
+    assert secret["status"] == "unsupported" and secret["blocks"] == "installation"
+    assert secret["action"] and secret["why"]
     assert calls == []
 
 
@@ -204,6 +207,8 @@ def test_github_keeps_useful_preview_when_optional_data_is_missing(admin, monkey
     assert result.status_code == 200
     preview = result.json()
     assert preview["report"]["status"] == "missing"
+    check = next(check for check in preview["report"]["checks"] if check["key"] == "manifest")
+    assert check["status"] == "missing" and check["action"] and check["blocks"] == "installation"
     assert preview["homepage"] is None
     assert preview["draft"]["links"]["download"] is None
     assert preview["draft"]["license"] == preview["draft"]["version"] == ""

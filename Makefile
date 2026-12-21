@@ -1,6 +1,7 @@
 PYTHON ?= python3.12
 VENV_PYTHON := $(CURDIR)/.venv/bin/python
 VIBEHUB_TEST_IMAGE ?= inventory-vibehub-test:local
+VIBEHUB_TEST_RELAY_IMAGE ?= python:3.12-alpine
 
 .PHONY: setup setup-runtime dev dev-demo migrate create-admin create-user reset-password seed-demo test test-browser test-runtime build runtime-agent runtime-status
 
@@ -47,7 +48,8 @@ test-browser:
 	"$(VENV_PYTHON)" scripts/test_browser.py
 
 test-runtime:
-	cd backend && VIBEHUB_TEST_IMAGE="$(VIBEHUB_TEST_IMAGE)" "$(VENV_PYTHON)" -m pytest -q tests/test_runtime_docker.py tests/test_release_docker.py
+	cd backend && VIBEHUB_TEST_IMAGE="$(VIBEHUB_TEST_IMAGE)" VIBEHUB_TEST_RELAY_IMAGE="$(VIBEHUB_TEST_RELAY_IMAGE)" \
+		"$(VENV_PYTHON)" -m pytest -q tests/test_runtime_docker.py tests/test_release_docker.py
 
 build:
 	npm --prefix frontend run build

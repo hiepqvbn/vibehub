@@ -53,6 +53,15 @@ reading the recipe. VibeHub uses its existing manifest validator for review.
 [Checkout license](https://github.com/actions/checkout/blob/v6.0.3/LICENSE) ·
 [Upload artifact license](https://github.com/actions/upload-artifact/blob/v7.0.1/LICENSE)
 
+Counter Journal is original test code and uses the official `node:22-alpine`
+base image and the runtime test uses the official `python:3.12-alpine`
+base for the separate relay. Both retain upstream components and notices.
+[Node image project](https://github.com/nodejs/docker-node) ·
+[Image recipe license](https://github.com/nodejs/docker-node/blob/main/LICENSE) ·
+[Node.js licenses](https://github.com/nodejs/node/blob/v22.x/LICENSE) ·
+[Python image project](https://github.com/docker-library/python) ·
+[Python license](https://docs.python.org/3.12/license.html)
+
 ## Homepage artwork prompt
 
 The built-in image generation tool produced

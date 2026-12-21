@@ -44,22 +44,32 @@ candidates there, and install independent copies from Studio or Explore.
 Creator builds can also follow the commit-pinned GitHub Actions handoff.
 [Distribution](APP_DISTRIBUTION.md)
 
-## v0.4a.4 · Application compatibility
+## v0.4a.4 · Generic application compatibility and creator integration
 
-Exercise a second independently developed app, document a reusable
-compatibility contract, and narrow the legacy Inventory compatibility path.
+Keep manifest 0.1 and document the generic local runtime profile. Studio
+checks the pinned manifest, recipe, workflow and available artifacts, and
+copies a Codex prompt with the findings, contract and template. A Node.js
+test fixture exercises the same package and install flow as other apps.
+Existing Inventory approvals keep their explicit legacy profile. A real
+creator repository such as Expense Splitter is the next adoption test.
+[Creator guide](CREATOR_INTEGRATION_PROMPT.md)
+
+## v0.4a.5 · Simplified package preparation and GUI approval
+
+Guide the Mac operator through local package preparation and review with
+fewer terminal steps. Keep exact-image approval explicit.
 
 ## v0.4b · Authenticated application gateway
 
 Protect the full installed app origin, including APIs, media, and downloads,
 with VibeHub authentication and per-instance authorization.
 
-## v0.4c · Published revisions and recovery
+## v0.4c · Published revisions, backup and recovery
 
 Keep the live approved listing available while its next revision is edited
 and reviewed. Improve backup, restore, and installation recovery.
 
-## v0.5 · Remote package distribution
+## v0.5 · Remote package distribution and upgrades
 
 Define package provenance, rights, and approved image retrieval. Support
 reviewed upgrades and rollbacks.

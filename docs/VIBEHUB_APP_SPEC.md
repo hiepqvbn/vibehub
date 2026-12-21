@@ -1,105 +1,119 @@
-# VibeHub App Specification
+# VibeHub App Specification 0.1
 
-Manifest version **0.1** defines the local package contract for v0.4a.
-Applications serve a single HTTP origin at the root and keep persistent data
-inside the directories they declare. VibeHub validates manifests. The
-operator approves exact local images in the terminal or through the optional
-prepared-candidate workflow in Admin Console.
+VibeHub v0.4a.4 uses the existing `vibehub.yaml` format with the generic
+`local` runtime profile. The contract is for a Linux container serving one
+HTTP origin at `/`. FastAPI, Flask, Node.js, and a frontend served by its
+backend use the same contract.
 
-| Level | Compatibility | Requirements |
-| --- | --- | --- |
-| 0 | Listed | Reviewed catalog metadata and distribution links |
-| 1 | Connectable | A running HTTP(S) origin that My Apps can open |
-| 2 | Packageable | A reviewed container artifact or recipe and versioned manifest |
-| 3 | Managed | Verified installation, readiness, lifecycle, and persistent storage in the stated runtime and access model |
+| Level | Evidence |
+| --- | --- |
+| 0 · Listed | Reviewed listing with a working source, download, website or self-hosting option |
+| 1 · Connectable | A running HTTP(S) origin that a user can open from My Apps |
+| 2 · Packageable | A reviewed manifest and matching built image or build artifact |
+| 3 · Managed | A reviewed installation exercised for readiness, lifecycle and independent storage on the stated runtime |
 
-Inventory v0.3 proved Level 2 on ARM64. VibeHub v0.4a tests its managed
-lifecycle through the loopback runtime. Authenticated access and automated
-upgrades are later milestones.
+## Manifest fields
 
-## Fields
+Put `vibehub.yaml` in the repository root for Studio and the creator workflow.
+The validator accepts a single UTF-8 YAML document up to 64 KiB. It rejects
+unknown fields, duplicate keys, aliases, invalid paths and unsupported versions.
 
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `spec_version` | Yes | Quoted string `"0.1"` |
-| `app.id`, `app.name`, `app.version` | Yes | Reverse-DNS identifier with at least three lowercase segments, display name, and version such as `1.2.0` |
-| `app.description`, `app.license`, `app.repository` | No | Plain-text metadata and optional HTTP(S) repository URL |
-| `package.architectures` | Yes | Unique values from `arm64` and `amd64`. The engine, image, and declaration must agree |
-| `package.image` or `package.build` | One | Image hint or relative `context` and `dockerfile` paths for review |
-| `http.internal_port`, `http.health_path` | Yes | TCP port and literal origin-relative readiness path. The runtime expects HTTP 2xx |
-| `storage` | No | Up to eight unique mounts with `name`, an absolute data `path`, and optional `config_key` |
-| `configuration` | No | Unique environment `key` declarations. `required` and `secret` default to false |
-| `network.ingress`, `network.egress` | Yes | Local packages require `loopback` and `deny`. The schema also recognizes draft `instance_gateway` ingress and `allow` egress for review |
-| `authentication.mode` | Yes | `none` for apps without sign-in or `standalone` for app-managed sign-in |
-| `capabilities` | Yes | Include `health`. `backup` and `upgrade` describe application capabilities |
-| `resources`, `upgrade` | No | Resource estimates and relative upgrade documentation. The runtime uses fixed limits and treats these as review metadata |
+| `app.id` | Yes | Stable reverse-DNS-style identifier with at least three lowercase segments, such as `org.example.counter-journal`. Keep it across versions. |
+| `app.name`, `app.version` | Yes | Display name and quoted version such as `"2.3.0"`. Prerelease and build suffixes are supported. |
+| `app.description`, `app.license`, `app.repository` | No | Plain text description, license and optional HTTP(S) source URL without credentials. |
+| `package.architectures` | Yes | Unique values from `arm64` and `amd64`. The image, declaration and Linux Docker engine must agree. |
+| `package.image` or `package.build` | One | A reference hint for an image the operator supplies locally, or `context` and `dockerfile` paths relative to the repository root. Use `.` for a root context. Creator CI requires `package.build`. |
+| `http.internal_port`, `http.health_path` | Yes | Container TCP port and literal origin-relative path. The runtime makes an unauthenticated GET and requires HTTP 2xx. |
+| `storage` | No | Up to eight independent named mounts with unique `name`, absolute `path` and optional `config_key`. Mount paths must be disjoint and outside system and temporary directories. |
+| `configuration` | No | Up to 32 unique uppercase environment `key` declarations. `required` and `secret` default to `false`. The manifest carries declarations. The image provides defaults. |
+| `network.ingress`, `network.egress` | Yes | Use `loopback` and `deny` for local packages. `instance_gateway` and `allow` are recognized draft values outside generic local support. |
+| `authentication.mode` | Yes | Use `none` when the app has no sign-in. Use `standalone` when the app manages its own sign-in. The profile preserves the declaration. |
+| `capabilities` | Yes | Include `health`. Optional `backup` and `upgrade` describe facilities the app provides. |
+| `upgrade` | No | `instructions` is a relative path to the app’s upgrade guide. `database_migration` is `on_start`, `manual` or `none` (default). `backup_required` defaults to `true`. |
+| `resources` | No | `memory_mib` and `cpu_cores` are review estimates. The runtime applies fixed limits. |
 
-For example, a local package for a notebook might declare this contract.
+The [Counter Journal test fixture](../backend/tests/fixtures/counter-journal/)
+uses a root manifest, a Dockerfile at `container/Journal.Dockerfile`, and a
+build context at `service/`. It serves port `7419`, checks `/readyz`, and stores
+its entry at `/var/journal/entries` using `JOURNAL_DATA_DIR`. The
+[creator guide](CREATOR_INTEGRATION_PROMPT.md) also shows an image-based Python app.
 
-```yaml
-spec_version: "0.1"
-app:
-  id: org.example.notebook
-  name: Notebook
-  version: "1.0.0"
-package:
-  architectures: [arm64, amd64]
-  image: notebook:1.0.0
-http:
-  internal_port: 8080
-  health_path: /health
-storage:
-  - name: notes
-    path: /data
-    config_key: NOTEBOOK_DATA_DIR
-configuration:
-  - key: NOTEBOOK_DATA_DIR
-    required: true
-network:
-  ingress: loopback
-  egress: deny
-authentication:
-  mode: none
-capabilities: [health]
+## Runtime requirements
+
+- Listen on `0.0.0.0` **inside** the container and declare `EXPOSE <port>/tcp`.
+  Use relative browser URLs or the given origin so the assigned host port can
+  differ from the container port. Serve assets, routes and APIs from that origin.
+- Provide a small readiness endpoint with no login, redirect or sensitive
+  response data. The agent probes the approved path through the loopback relay.
+  Image `HEALTHCHECK` instructions are disabled in the managed runtime.
+- Declare a numeric nonzero `USER` and group such as `10021:10021`.
+  The application runs with a read-only root, dropped capabilities,
+  no new privileges, and 512 MiB memory, one CPU and 128 PID limits. The
+  runtime provides a small ephemeral `/tmp` with execution disabled.
+- Keep durable writes in declared mounts. Create each mount directory in the
+  image with permissions for the app user. When a mount uses `config_key`,
+  declare it as non-secret and set its default in the image to the mount path.
+  Each required configuration key needs a usable non-secret image default.
+  Set other configuration through your standalone deployment when applicable.
+- Use a dedicated per-instance mount path for data and keep the app code
+  outside those paths. The agent creates a fresh named volume per mount and
+  retains it during container recreation and removal. Applications must
+  support both fresh directories and their existing on-disk data formats.
+- The app has an isolated network with denied egress. The trusted relay
+  publishes one port on `127.0.0.1`. The Hub uses `127.0.0.1` and opens apps
+  on `localhost` so Hub cookies stay on the Hub origin. Other local processes
+  can still reach the app endpoint. An app’s own login is its access control.
+
+### Unsupported in the local profile
+
+VibeHub supplies no runtime secrets or custom environment values, host
+bind mounts, additional services or ports, host networking, privileged
+containers, or outbound access. The runtime does not provide app SSO,
+authenticated gateway access, public managed hosting, backup automation,
+automatic data migration, or in-place package upgrades. Approval pins a
+locally available image ID. An image hint alone does not initiate a pull.
+[Runtime security](RUNTIME_SECURITY.md) · [Package approval](PACKAGE_APPROVAL.md)
+
+## Verify a package
+
+From the VibeHub `backend` directory, run the same manifest validation used
+by Studio and the terminal operator.
+
+```sh
+../.venv/bin/python -m runtime_agent validate-manifest /path/to/app/vibehub.yaml --profile local
 ```
 
-The validator rejects unknown fields, duplicate keys, YAML aliases, malformed
-paths, and unsupported versions. Storage paths must be disjoint and avoid
-system directories. A mount's configuration key must be declared, non-secret,
-and set to that path by the reviewed image. Required variables must have usable
-non-secret image defaults for v0.4a. The image must declare a numeric non-root
-UID and GID and expose the specified TCP port.
+A passing manifest confirms declarations. Studio can also inspect recipe
+paths and workflow metadata at an exact public GitHub commit. A report or
+ZIP alone cannot confirm execution. After exact-image approval, use disposable
+data to verify startup, readiness, app behavior, storage after restart and
+container recreation, and independence of a second copy. Report which Linux
+architectures were built and which were run.
 
-## Studio compatibility reports
+The app version in the manifest, latest GitHub release tag, catalog version
+and immutable image ID are independent. Creator CI binds the image to the
+source repository, exact commit and manifest digest. VibeHub associates
+approved package UUIDs with listing IDs. [Application identity](APP_IDENTITY.md)
 
-Studio inspects pasted or uploaded manifests and a public repository's root
-`vibehub.yaml` using the terminal validator. The report shows declared
-architectures, HTTP readiness, storage, network, and authentication.
-**Manifest ready for review** means the parsed declarations satisfy the
-selected profile and its static configuration checks. To reach Level 2,
-review a matching image or recipe. To establish Level 3, exercise an
-approved package and verify readiness, lifecycle, and independent storage
-using disposable data. [Studio import](STUDIO.md) · [Package approval](PACKAGE_APPROVAL.md)
+## Legacy Inventory exception
 
-GitHub inspection records the repository and commit used to read the
-manifest. The release tag, manifest app version, catalog version, and
-immutable image ID are independent fields. Source inspection and local image
-approval alone establish no link between a commit and an image. The
-creator artifact workflow can record evidence for its specific pinned build.
-[Application identity](APP_IDENTITY.md)
+The `inventory-v03` profile is an explicit exception for the reviewed
+Inventory 1.2.0 ARM64 draft. It checks the exact app identity and version,
+port `8787`, health path `/api/health`, `/data` storage, the reviewed set of
+`INVENTORY_*` declarations, and image user `10001:10001`. Inventory 1.2.0
+has no login. The exception preserves its draft `standalone` and
+`instance_gateway` declarations while applying the same isolated network
+and loopback relay as the generic profile. It lives in
+[legacy_inventory.py](../backend/runtime_agent/legacy_inventory.py).
 
-## Inventory's reviewed profile
-
-The draft Inventory manifest describes gateway ingress and uses
-`standalone` from the v0.3 integration. The explicit `inventory-v03` profile
-accepts the reviewed Inventory 1.2.0 ARM64 contract with TCP 8787,
-`/api/health`, `/data`, and UID/GID 10001. It declares that Inventory has
-no login and implements loopback ingress with an isolated app bridge. The
-same draft manifest can be validated on its own.
-[Package approval](PACKAGE_APPROVAL.md)
-
-Repository URLs, license metadata, and resource measurements are optional
-for private local testing. Public distribution or commercial hosting
-requires explicit usage rights. Package metadata is descriptive. Runtime
-approval pins a separate local image ID, and the agent starts that exact
-image using its reviewed defaults.
+For a future Inventory release, keep `local.hiepqvbn.inventory` and use
+`network.ingress: loopback`, `network.egress: deny`, and
+`authentication.mode: none` as long as the app has no sign-in. Keep the
+existing HTTP and configurable `/data` layout when those values still match
+the app. Bump the application version and validate using `--profile local`.
+Create and approve a new package and verify a disposable install before any
+separate migration of existing data. The old approval and instance keep their
+original profile. [Migration steps](CREATOR_INTEGRATION_PROMPT.md#migrate-inventory-to-the-generic-profile)

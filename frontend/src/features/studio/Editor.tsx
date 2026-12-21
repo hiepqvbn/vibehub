@@ -177,7 +177,8 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
           <span className="tag">{published ? 'Public' : app.visibility === 'catalog' ? 'Shared with moderators' : 'Private'}</span>
         </div>}
       </PageIntro>
-      {location.state?.inspectionSaved && <Notice>Compatibility report saved.</Notice>}
+      {location.state?.inspectionSaved && <Notice>{location.state?.buildTracked
+        ? 'Compatibility report saved and build tracking updated.' : 'Compatibility report saved.'}</Notice>}
       {app?.review_note && <Notice><strong>Review feedback</strong><p>{app.review_note}</p></Notice>}
       {published && !admin && <Notice>Saving changes returns this listing to private draft until its next approval.</Notice>}
       <div className="editor-layout">
@@ -198,13 +199,14 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
           {!app && !importedDraft && <MetadataImport busy={busy} onImport={body => void commit(() => api.importListing(body), 'Draft saved.')} />}
           {app && !canEdit && <ListingView app={app} preview titleHidden />}
           {app && !admin && !archived && <section id="studio-compatibility" className="studio-section form-stack">
-            {app.compatibility_report ? <CompatibilityPanel report={app.compatibility_report} repository={app.source_repository ?? undefined} /> : (
+            {app.compatibility_report ? <CompatibilityPanel report={app.compatibility_report}
+              repository={app.source_repository ?? undefined} release={app.package_release ?? undefined} /> : (
               <div className="editor-panel form-stack">
                 <h2>Compatibility</h2>
                 <p>Inspect a manifest when you’re ready to prepare this app for managed hosting.</p>
+                <IntegrationPrompt />
               </div>
             )}
-            {app.compatibility_report?.status !== 'ready_for_review' && <IntegrationPrompt report={app.compatibility_report ?? undefined} />}
             {app.compatibility_report?.status === 'ready_for_review' && !app.package_release && (
               <details className="editor-panel metadata-import">
                 <summary>View packaging instructions</summary>
@@ -242,7 +244,8 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
                 <PrivateInstallation app={app} key={`${app.package_release?.status}:${app.package_release?.stage?.image_id}`} />
               </div>}
               {!admin && !archived && <Link className="button secondary" to="/studio/import"
-                state={{ listingId: app.id, repository: app.source_repository?.repository_url ?? app.links.repository }}>
+                state={{ listingId: app.id, repository: app.source_repository?.repository_url ?? app.links.repository,
+                  profile: app.compatibility_report?.profile }}>
                 <ClipboardCheck size={16} aria-hidden="true" /> Check compatibility
               </Link>}
               {!admin && canSubmit && <button className="button secondary" disabled={busy || dirty}

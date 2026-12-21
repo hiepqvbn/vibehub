@@ -44,4 +44,5 @@ class ApplyImport(Input):
     preview_id: UUID4
     revision: int = Field(ge=1)
     link_repository: bool = False
+    track_build: bool = False
     fields: set[ImportField] = Field(default_factory=set, max_length=8)

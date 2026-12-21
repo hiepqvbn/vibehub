@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { ImportField, ImportPreview } from '../../api/contracts'
 import { ErrorState, Loading, Notice } from '../../components/Interface'
-import { statuses } from '../../copy'
+import { packageReview, statuses } from '../../copy'
 import { useResource } from '../../utils/resources'
 
 const fields: Array<[ImportField, string]> = [
@@ -12,8 +12,8 @@ const fields: Array<[ImportField, string]> = [
   ['repository', 'GitHub URL'], ['download', 'Download URL'],
 ]
 
-export function ImportUpdate({ id, preview, linkRepository }: {
-  id: number; preview: ImportPreview; linkRepository: boolean
+export function ImportUpdate({ id, preview, linkRepository, canTrack }: {
+  id: number; preview: ImportPreview; linkRepository: boolean; canTrack: boolean
 }) {
   const navigate = useNavigate()
   const load = useCallback((signal: AbortSignal) => api.managedApp(String(id), signal), [id])
@@ -34,14 +34,16 @@ export function ImportUpdate({ id, preview, linkRepository }: {
   async function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!listing || busy) return
-    const selected = new FormData(event.currentTarget).getAll('fields') as ImportField[]
+    const form = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter)
+    const selected = form.getAll('fields') as ImportField[]
+    const track = form.has('track_build')
     setBusy(true)
     setError(undefined)
     try {
       const updated = await api.applyImport(id, {
-        preview_id: preview.preview_id, revision: listing.revision, link_repository: linkRepository, fields: selected,
+        preview_id: preview.preview_id, revision: listing.revision, link_repository: linkRepository, fields: selected, track_build: track,
       })
-      navigate(`/studio/apps/${updated.id}`, { state: { inspectionSaved: true } })
+      navigate(`/studio/apps/${updated.id}`, { state: { inspectionSaved: true, buildTracked: track } })
     } catch (failure) {
       setError(failure)
       setBusy(false)
@@ -68,10 +70,13 @@ export function ImportUpdate({ id, preview, linkRepository }: {
       {linkRepository && <p className="connection-hint">Confirm that this repository belongs with the selected Studio listing.</p>}
       <Notice error={error} />
       {Boolean(error) && <button type="button" className="text-link" onClick={result.retry}>Reload current listing</button>}
-      <button type="submit" className="button primary" disabled={busy}>
+      <button type="submit" className={`button ${canTrack ? 'secondary' : 'primary'}`} disabled={busy}>
         {linkRepository ? 'Link repository and save inspection'
           : preview.repository ? 'Update existing application' : 'Save compatibility report'}
       </button>
+      {canTrack && <button type="submit" name="track_build" value="yes" className="button primary" disabled={busy}>
+        {packageReview.track}
+      </button>}
     </form>
   )
 }

@@ -17,7 +17,7 @@ NOT_INSTALLED = "Installation has not finished. Choose Start to try again."
 NOT_READY = "The app has not passed its readiness check."
 NO_BINDING = "Docker has not published the app on its assigned local port."
 READINESS_SECONDS = 25
-RESERVED_PORTS = {5175, 8800, 8787, 18787, 18788}
+RESERVED_PORTS = {5175, 8800}
 
 
 class Runtime:

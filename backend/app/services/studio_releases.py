@@ -26,7 +26,7 @@ def prepare(pin: SourcePin) -> StudioRelease:
         raise Problem(422, snapshot.source.build_issue)
     return StudioRelease(
         repository_url=ref.url, commit=pin.commit, profile=pin.profile,
-        manifest_document=snapshot.document, manifest_digest=snapshot.source.manifest_digest,
+        manifest_document=snapshot.document, manifest_digest=snapshot.source.manifest_digest, build={},
     )
 
 
@@ -34,23 +34,13 @@ def set_source(db: Session, app: Application, pin: SourcePin) -> ReleaseView:
     if app.status == "archived":
         raise Problem(409, "Restore this listing before tracking a build.")
     ref = github.repository_ref(pin.repository_url)
-    if app.source and app.source.repository_key != ref.key:
+    current = studio_imports.existing_repository(app)
+    if current and github.repository_ref(current).key != ref.key:
         raise Problem(409, "Track a build from the repository associated with this listing.")
     release = app.package_release
     if (release is None or release.repository_url.casefold() != ref.url.casefold()
             or release.commit != pin.commit or release.profile != pin.profile):
-        prepared = prepare(pin)
-        if release is None:
-            release = app.package_release = prepared
-        else:
-            release.repository_url = prepared.repository_url
-            release.commit = prepared.commit
-            release.profile = prepared.profile
-            release.manifest_document = prepared.manifest_document
-            release.manifest_digest = prepared.manifest_digest
-            release.build = {}
-            release.staged_image = None
-            release.approved_package_id = None
+        release = studio_imports.track_release(app, prepare(pin))
         repo.commit(db)
     return release_view(release)
 

@@ -1,5 +1,5 @@
 import type {
-  AppStatus, BuildStatus, CheckStatus, CompatibilityStatus, HostingStatus, IconKey, InstanceColor, InstanceIcon, ManifestProfile,
+  AppStatus, BuildStatus, CheckGroup, CheckStatus, CompatibilityStatus, HostingStatus, IconKey, InstanceColor, InstanceIcon, ManifestProfile,
   Method, PackageStatus, Platform, Role, RuntimeState, Transition,
 } from './api/contracts'
 
@@ -64,7 +64,19 @@ export const compatibilityStatuses: Record<CompatibilityStatus, string> = {
 }
 
 export const checkStatuses: Record<CheckStatus, string> = {
-  passed: 'Passed', needs_attention: 'Needs attention', unverified: 'Needs verification',
+  passed: 'Passed', needs_attention: 'Needs attention', missing: 'Missing', unverified: 'Not verified', unsupported: 'Unsupported',
+}
+
+export const compatibilityGroups: Record<CheckGroup, string> = {
+  application: 'Application information', build: 'Build readiness', runtime: 'Runtime compatibility', verification: 'Verification',
+}
+
+export const compatibilityCopy = {
+  report: 'Compatibility report',
+  prompt: 'Creator integration prompt',
+  copyPrompt: 'Copy integration prompt',
+  sharing: 'Share through a reviewed listing with a source, download, website, or self-hosting link.',
+  staticChecks: 'Source and manifest checks are static. See Verification for the evidence available for this build.',
 }
 
 export const categoryIcons: Record<IconKey, string> = {

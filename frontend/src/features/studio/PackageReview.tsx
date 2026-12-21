@@ -19,6 +19,8 @@ export function PackageReview({ id, slug, release, canRefresh, onRefresh }: {
   const { source, build, stage, manifest } = release
   const pinned = `${source.repository_url}/blob/${source.commit}/vibehub.yaml`
   const runs = `${source.repository_url}/actions/runs`
+  const missingArchitectures = manifest.package.architectures.filter(arch =>
+    !build.artifacts.some(artifact => artifact.architecture === arch))
 
   async function refresh() {
     setBusy(true)
@@ -56,6 +58,15 @@ export function PackageReview({ id, slug, release, canRefresh, onRefresh }: {
           <a className="text-link" href={build.run_id ? `${runs}/${build.run_id}` : `${source.repository_url}/actions/workflows/vibehub-package.yml`}
             target="_blank" rel="noopener noreferrer">{build.run_id ? 'View build on GitHub' : 'View workflow on GitHub'}</a>
         </div>
+        {build.status === 'failed' && <p className="connection-hint">
+          Open the GitHub build and check the failed job’s log. After pushing a fix, recheck compatibility and track the new commit.
+        </p>}
+        {build.status === 'artifact_missing' && <p className="connection-hint">
+          Check artifact upload or expiry in GitHub Actions. The Mac operator needs a ZIP for the local Docker architecture.
+        </p>}
+        {build.status === 'artifact_ready' && missingArchitectures.length > 0 && <p className="connection-hint">
+          No downloadable ZIP for Linux {missingArchitectures.join(', ')}.
+        </p>}
         {build.artifacts.length > 0 && <div className="button-row">
           {build.artifacts.map(artifact => <a className="text-link" key={artifact.id} href={`${runs}/${build.run_id}/artifacts/${artifact.id}`}
             target="_blank" rel="noopener noreferrer">Download Linux {artifact.architecture} ZIP</a>)}

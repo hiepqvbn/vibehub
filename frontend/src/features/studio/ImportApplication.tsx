@@ -1,10 +1,10 @@
 import { ArrowRight, FileInput } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { api } from '../../api/client'
-import type { ImportPreview, ManifestProfile, SourcePin } from '../../api/contracts'
+import type { ImportPreview, ManifestProfile } from '../../api/contracts'
 import { BackLink, Loading, Notice, PageIntro } from '../../components/Interface'
-import { manifestProfiles, packageReview, studioImport } from '../../copy'
+import { manifestProfiles, studioImport } from '../../copy'
 import { usePageTitle } from '../../utils/resources'
 import { CompatibilityPanel, IntegrationPrompt } from './ImportReport'
 import { ImportUpdate } from './ImportUpdate'
@@ -51,14 +51,13 @@ function DraftPreview({ preview, separate }: { preview: ImportPreview; separate:
 
 export default function ImportApplication() {
   const { state } = useLocation()
-  const navigate = useNavigate()
   const listingId = typeof state?.listingId === 'number' ? state.listingId : undefined
   const existingRepository = typeof state?.repository === 'string' ? state.repository : ''
   const title = listingId ? 'Check compatibility' : studioImport
   usePageTitle(title)
   const resultPanel = useRef<HTMLDivElement>(null)
   const [source, setSource] = useState<Source>(listingId && !existingRepository ? 'manifest' : 'github')
-  const [profile, setProfile] = useState<ManifestProfile>('local')
+  const [profile, setProfile] = useState<ManifestProfile>(state?.profile === 'inventory-v03' ? state.profile : 'local')
   const [repository, setRepository] = useState(existingRepository)
   const [manifest, setManifest] = useState('')
   const [preview, setPreview] = useState<ImportPreview>()
@@ -67,8 +66,7 @@ export default function ImportApplication() {
   const [error, setError] = useState<unknown>()
   const [chosen, setChosen] = useState<number>()
   const candidate = preview?.source
-  const pin: SourcePin | undefined = candidate?.manifest_digest && !candidate.build_issue
-    ? { repository_url: candidate.repository_url, commit: candidate.commit, profile: candidate.profile } : undefined
+  const canTrack = !!candidate?.manifest_digest && !candidate.build_issue
   const existing = preview?.existing ?? []
   const linkable = preview?.linkable ?? []
   const updateId = listingId ?? chosen ?? (existing.length === 1 ? existing[0].id : undefined)
@@ -114,20 +112,6 @@ export default function ImportApplication() {
     try {
       const result = source === 'github' ? await api.previewGitHubImport(repository, profile) : await api.inspectManifest(manifest, profile)
       setPreview(result)
-    } catch (failure) {
-      setError(failure)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function track() {
-    if (!listingId || !pin || busy) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      await api.trackPackage(listingId, pin)
-      navigate(`/studio/apps/${listingId}`)
     } catch (failure) {
       setError(failure)
     } finally {
@@ -185,14 +169,17 @@ export default function ImportApplication() {
                 </label>
               </>
             )}
-            <label className="field"><span>Compatibility profile</span>
-              <select value={profile} onChange={event => {
-                setProfile(event.currentTarget.value as ManifestProfile)
-                resetPreview()
-              }}>
-                {Object.entries(manifestProfiles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-              </select>
-            </label>
+            <details className="metadata-import" open={profile === 'inventory-v03' || undefined}>
+              <summary>Advanced options</summary>
+              <label className="field"><span>Compatibility profile</span>
+                <select value={profile} onChange={event => {
+                  setProfile(event.currentTarget.value as ManifestProfile)
+                  resetPreview()
+                }}>
+                  {Object.entries(manifestProfiles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </label>
+            </details>
             <button className="button primary" type="submit" disabled={source === 'manifest' && !manifest.trim()}>
               <FileInput size={17} aria-hidden="true" />{source === 'github' ? 'Preview GitHub import' : 'Inspect manifest'}
             </button>
@@ -202,10 +189,10 @@ export default function ImportApplication() {
         </form>
         <div className="studio-import-results">
           {preview && <div className="studio-import-results" ref={resultPanel} tabIndex={-1}>
-            <CompatibilityPanel report={preview.report} source={candidate ?? undefined} repository={preview.repository ?? undefined} />
+            <CompatibilityPanel report={preview.report} source={candidate ?? undefined} repository={preview.repository ?? undefined}
+              nextAction={canTrack ? updateId ? 'Track this commit to follow its build from your listing.'
+                : 'Review and save a draft to follow this commit’s build.' : undefined} />
             {preview.notices.map(notice => <Notice key={notice}>{notice}</Notice>)}
-            {listingId && pin && <button type="button" className="button secondary" disabled={busy}
-              onClick={() => void track()}>{packageReview.track}</button>}
             {preview.preview_id && (listingId || existing.length > 0 || linkable.length > 0) && (
               <section className="editor-panel form-stack">
                 <h2>{listingId ? 'Save this inspection' : existing.length ? 'Repository already in Studio' : 'Link an existing draft'}</h2>
@@ -217,14 +204,14 @@ export default function ImportApplication() {
                     {linkable.map(app => <option key={app.id} value={app.id}>{app.name} · Unlinked draft</option>)}
                   </select>
                 </label>}
-                {updateId && <ImportUpdate id={updateId} key={updateId} preview={preview}
+                {updateId && <ImportUpdate id={updateId} key={updateId} preview={preview} canTrack={canTrack}
                   linkRepository={linkable.some(app => app.id === updateId)} />}
               </section>
             )}
             {!listingId && <DraftPreview preview={preview} separate={existing.length > 0} />}
             {!listingId && <Link className="text-link" to="/studio">Cancel import</Link>}
           </div>}
-          <IntegrationPrompt report={preview?.report} />
+          {!preview && <div className="editor-panel"><IntegrationPrompt /></div>}
         </div>
       </div>
     </>

@@ -27,13 +27,15 @@ links point to the creator's source.
    and paste its root GitHub URL, or choose **Local manifest** and upload or
    paste `vibehub.yaml`. Use the local option for private repositories. It
    accepts UTF-8 YAML up to 64 KiB.
-2. Choose a compatibility profile and preview. **Local runtime** checks the
-   native loopback contract. **Reviewed Inventory 1.2.0** is for the exact
-   legacy Inventory manifest.
-3. Review the **Compatibility report**. A GitHub preview shows the full
-   commit VibeHub checked. The report covers the manifest and local runtime
-   profile. Use **Copy compatibility report** for your notes or **Creator
-   integration prompt** to prepare or revise the app.
+2. Choose **Preview GitHub import** or **Inspect manifest**. The default
+   **Local runtime** profile checks the generic contract. Under **Advanced
+   options**, **Reviewed Inventory 1.2.0** accepts the exact legacy manifest.
+3. Review the next action in the **Compatibility report**. Expand
+   **Application information** for the pinned commit, **Build readiness**
+   for the Dockerfile, context, workflow and ZIPs, and **Runtime compatibility**
+   for the declared settings. **Verification** shows available approval and
+   image evidence alongside installation, readiness and persistence checks. Choose
+   **Copy integration prompt** to take the findings and contract into Codex.
 4. Choose **Update existing application** when Studio finds a listing you
    own for that repository. Review any proposed field changes and choose
    which to apply. Choose **Import as separate application** for a deliberate
@@ -59,7 +61,7 @@ are saved with the draft. Use **Check compatibility** from an existing listing
 to save a fresh report. For a published listing, refreshing its report keeps
 the public listing version and visibility. Draft metadata changes require
 an explicit selection.
-[App specification](VIBEHUB_APP_SPEC.md)
+[App specification](VIBEHUB_APP_SPEC.md) · [Creator guide](CREATOR_INTEGRATION_PROMPT.md)
 
 ## Follow a creator build
 
@@ -76,7 +78,9 @@ Saving a prepared GitHub import starts tracking the previewed commit. Use
 **Refresh build** in the listing's **Package review** to check its workflow
 run and get the architecture-specific ZIP link. Sign in to GitHub to download
 the ZIP. To track a newer commit, run **Check compatibility** from the
-listing and choose **Track this commit** in the new preview.
+listing and choose **Track this commit** in the new preview. This saves the
+inspection and tracks the selected commit in one action. Keep the app ID
+across releases. Existing approvals and installations retain their versions.
 
 The Mac terminal operator stages the downloaded ZIP. Studio then shows the
 pinned manifest, source commit, architecture, and exact local image ID

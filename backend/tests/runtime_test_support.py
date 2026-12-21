@@ -11,9 +11,6 @@ from runtime_agent.runtime import Runtime
 from runtime_agent.server import AgentServer
 from runtime_agent.store import Store
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
 class TestRuntime:
     __test__ = False
 
@@ -59,11 +56,8 @@ class TestRuntime:
 class InventoryRuntime(TestRuntime):
     def __init__(self, settings, image: str, ports: range):
         super().__init__(settings, ports)
-        checkout_manifest = ROOT.parent / "inventory_man" / "vibehub.yaml"
         fallback = Path(__file__).parent / "fixtures" / "inventory-v03.yaml"
-        manifest_path = Path(os.environ.get(
-            "VIBEHUB_TEST_INVENTORY_MANIFEST", checkout_manifest if checkout_manifest.is_file() else fallback,
-        ))
+        manifest_path = Path(os.environ.get("VIBEHUB_TEST_INVENTORY_MANIFEST", fallback))
         with self.engine() as engine:
             self.package = self.store.register(engine.approve(
                 load_manifest(manifest_path), "inventory-v03", image, image, "inventory",

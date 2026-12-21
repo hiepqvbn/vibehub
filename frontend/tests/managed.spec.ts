@@ -56,6 +56,7 @@ test('the operator installs from Studio and Explore and keeps independent Invent
   if (process.env.VIBEHUB_TEST_INVENTORY_GITHUB) {
     await page.getByRole('link', { name: 'Import application' }).click()
     await page.getByLabel('GitHub repository URL', { exact: true }).fill(repository + '.git/')
+    await page.getByText('Advanced options', { exact: true }).click()
     await page.getByLabel('Compatibility profile').selectOption('inventory-v03')
     await page.getByRole('button', { name: 'Preview GitHub import' }).click()
     await expect(page.getByText('Manifest ready for review', { exact: true })).toBeVisible({ timeout: 25_000 })
@@ -66,6 +67,7 @@ test('the operator installs from Studio and Explore and keeps independent Invent
     await page.getByRole('link', { name: 'Back to applications' }).click()
     await page.getByRole('link', { name: 'Import application' }).click()
     await page.getByLabel('GitHub repository URL', { exact: true }).fill('https://github.com/HIEPQVBN/Inventory_Man/')
+    await page.getByText('Advanced options', { exact: true }).click()
     await page.getByLabel('Compatibility profile').selectOption('inventory-v03')
     await page.getByRole('button', { name: 'Preview GitHub import' }).click()
     await expect(page.getByRole('heading', { name: 'Repository already in Studio' })).toBeVisible()
@@ -149,6 +151,8 @@ test('the operator installs from Studio and Explore and keeps independent Invent
   const restarted = page.waitForResponse(response => response.url().endsWith('/runtime/restart'))
   await action(a, first, 'Restart')
   expect((await restarted).ok()).toBeTruthy()
+  // The My Apps refresh focuses the instance selected by the URL fragment.
+  await expect(b).toBeFocused()
   await action(b, second, 'Advanced information')
   await b.getByRole('button', { name: 'Measure resource usage' }).click()
   await expect(b.getByText(/MiB$/)).toBeVisible()

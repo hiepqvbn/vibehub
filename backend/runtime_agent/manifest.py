@@ -161,23 +161,16 @@ class Manifest(FieldSet):
 
     def local_authentication(self, profile: Profile) -> Literal["none", "standalone"]:
         if profile == "inventory-v03":
-            if (
-                (self.app.id, self.app.version, self.package.architectures) !=
-                ("local.hiepqvbn.inventory", "1.2.0", ["arm64"])
-                or self.http != HTTP(internal_port=8787, health_path="/api/health")
-                or self.storage != [Storage(name="app-data", path="/data", config_key="INVENTORY_DATA_DIR")]
-                or self.network != Network(ingress="instance_gateway", egress="deny")
-                or self.authentication.mode != "standalone"
-                or {variable.key for variable in self.configuration} != {
-                    "INVENTORY_DATA_DIR", "INVENTORY_DB_PATH", "INVENTORY_HOST", "INVENTORY_PORT",
-                }
-                or any(variable.required or variable.secret for variable in self.configuration)
-            ):
-                raise ManifestError("The Inventory v0.3 profile applies only to the reviewed Inventory 1.2.0 draft contract.")
-            return "none"
+            from .legacy_inventory import reviewed_authentication
+
+            return reviewed_authentication(self)
         if self.network != Network(ingress="loopback", egress="deny"):
             raise ManifestError("This runtime requires loopback ingress and denied egress. Review the package profile.")
         return self.authentication.mode
+
+    def check_local_configuration(self) -> None:
+        if any(variable.required and variable.secret for variable in self.configuration):
+            raise ManifestError("The local runtime cannot supply required secret variables.")
 
 
 class ManifestLoader(yaml.SafeLoader):

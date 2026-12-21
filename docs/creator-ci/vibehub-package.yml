@@ -47,17 +47,40 @@ jobs:
           if commit != os.environ['GITHUB_SHA']:
               raise SystemExit('The checkout does not match the workflow commit.')
 
-          document = (root / 'vibehub.yaml').read_bytes()
-          package = yaml.safe_load(document)['package']
+          try:
+              document = (root / 'vibehub.yaml').read_bytes()
+              manifest = yaml.safe_load(document)
+              package = manifest['package']
+              architectures = package['architectures']
+          except (OSError, yaml.YAMLError, KeyError, TypeError):
+              raise SystemExit('Read a root vibehub.yaml with package.architectures. Check it with Studio.') from None
+          if manifest.get('spec_version') != '0.1':
+              raise SystemExit('Set spec_version to the quoted string "0.1" and validate the manifest in Studio.')
+          if (not isinstance(architectures, list) or not architectures or
+                  any(item not in ('arm64', 'amd64') for item in architectures) or
+                  len(architectures) != len(set(architectures))):
+              raise SystemExit('List one or both supported package.architectures: arm64 and amd64.')
           arch = os.environ['PACKAGE_ARCH']
-          if arch not in package['architectures']:
+          if arch not in architectures:
+              print(f'Skipping Linux {arch} because it is absent from package.architectures.')
               raise SystemExit(0)
 
-          recipe = package['build']
-          context = (root / recipe['context']).resolve()
-          dockerfile = (root / recipe['dockerfile']).resolve()
-          if not context.is_relative_to(root) or not dockerfile.is_relative_to(root):
-              raise SystemExit('The build recipe must stay inside the checkout.')
+          try:
+              recipe = package['build']
+              paths = [Path(recipe[key]) for key in ('context', 'dockerfile')]
+              identity, version = (manifest['app'][key] for key in ('id', 'version'))
+          except (KeyError, TypeError):
+              raise SystemExit('Declare app.id, app.version and package.build with context and dockerfile paths.') from None
+          if not all(isinstance(item, str) and item.strip() for item in (identity, version)) or 'image' in package:
+              raise SystemExit('Use text for app.id and app.version and declare package.build without package.image.')
+          context, dockerfile = ((root / path).resolve() for path in paths)
+          if (any(path.is_absolute() or '..' in path.parts for path in paths)
+                  or not context.is_relative_to(root) or not dockerfile.is_relative_to(root)):
+              raise SystemExit('Both package.build paths must be relative and inside the checkout.')
+          if not context.is_dir():
+              raise SystemExit('The declared package.build.context directory is missing from this commit.')
+          if not dockerfile.is_file():
+              raise SystemExit('The declared package.build.dockerfile is missing from this commit.')
 
           output = Path(os.environ['RUNNER_TEMP']) / 'vibehub-package'
           output.mkdir()
@@ -69,6 +92,8 @@ jobs:
               '--file', str(dockerfile), '--tag', reference,
               '--label', f'org.opencontainers.image.source={repo}',
               '--label', f'org.opencontainers.image.revision={commit}',
+              '--label', f'org.opencontainers.image.version={version}',
+              '--label', f'io.vibehub.application.id={identity}',
               '--label', f'io.vibehub.manifest.digest={manifest_digest}', str(context),
           ], check=True)
           image_id = subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', reference], text=True).strip()

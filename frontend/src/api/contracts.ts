@@ -315,7 +315,19 @@ export interface PackageRelease {
   status: PackageStatus
 }
 export type CompatibilityStatus = 'ready_for_review' | 'needs_attention' | 'missing' | 'unavailable'
-export type CheckStatus = 'passed' | 'needs_attention' | 'unverified'
+export type CheckStatus = 'passed' | 'needs_attention' | 'missing' | 'unverified' | 'unsupported'
+export type CheckGroup = 'application' | 'build' | 'runtime' | 'verification'
+
+export interface CompatibilityCheck {
+  label: string
+  status: CheckStatus
+  detail: string
+  key?: string | null
+  group?: CheckGroup
+  why?: string | null
+  action?: string | null
+  blocks?: 'installation' | 'creator_build' | null
+}
 
 export interface ManifestSummary {
   spec_version: string
@@ -336,7 +348,9 @@ export interface CompatibilityReport {
   profile: ManifestProfile
   status: CompatibilityStatus
   manifest: ManifestSummary | null
-  checks: Array<{ label: string; status: CheckStatus; detail: string }>
+  checks: CompatibilityCheck[]
+  commit?: string | null
+  build_run_id?: number | null
 }
 
 export interface ImportPreview {

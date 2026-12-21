@@ -3,6 +3,7 @@ import subprocess
 import sys
 from hashlib import file_digest
 from pathlib import Path
+from shutil import copytree
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 from zipfile import ZipFile
@@ -14,32 +15,12 @@ from pydantic import SecretStr
 from conftest import add, moderate, sign_in, transition
 from test_managed_api import APPS, add_account, loopback_client
 from test_studio_imports import API_PATH, APP_API, COMMIT_PATH, IMPORTS, METADATA, RELEASE_PATH, REPOSITORY_URL, mock_github, upstream_error
-from test_studio_releases import PREPARED_MANIFEST, artifacts_path, github_artifact, github_run, run_path, source_pin
+from test_studio_releases import artifacts_path, github_artifact, github_run, run_path
 
 ROOT = Path(__file__).resolve().parents[2]
-RELAY = os.environ.get("VIBEHUB_TEST_IMAGE")
+FIXTURE = Path(__file__).parent / "fixtures" / "counter-journal"
+RELAY = os.environ.get("VIBEHUB_TEST_RELAY_IMAGE")
 pytestmark = pytest.mark.skipif(not RELAY, reason="Run make test-runtime with a reviewed local Python relay image.")
-
-APP = """from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
-
-data = Path('/data/notes/entry.txt')
-
-class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        self.send_response(200)
-        self.end_headers()
-        if self.path == '/entry':
-            self.wfile.write(data.read_bytes() if data.exists() else b'')
-
-    def do_POST(self):
-        data.write_bytes(self.rfile.read(int(self.headers['Content-Length'])))
-        self.send_response(204)
-        self.end_headers()
-
-HTTPServer(('0.0.0.0', 8080), Handler).serve_forever()
-"""
-
 
 def git(repository, *args):
     return subprocess.check_output([
@@ -52,9 +33,12 @@ def commit_fixture(repository, responses, manifest):
     git(repository, "add", ".")
     git(repository, "commit", "-qm", "Prepare fixture revision")
     commit = git(repository, "rev-parse", "HEAD").decode().strip()
-    for path in ("vibehub.yaml", "Dockerfile", ".github/workflows/vibehub-package.yml"):
-        responses[f"{API_PATH}/contents/{path}?ref={commit}"] = git(repository, "show", f"{commit}:{path}")
+    responses[f"{API_PATH}/contents/vibehub.yaml?ref={commit}"] = git(repository, "show", f"{commit}:vibehub.yaml")
+    for path in ("container/Journal.Dockerfile", ".github/workflows/vibehub-package.yml", "service"):
+        kind = git(repository, "cat-file", "-t", f"{commit}:{path}").decode().strip()
+        responses[f"{API_PATH}/contents/{path}?ref={commit}"] = {"type": {"tree": "dir", "blob": "file"}[kind]}
     responses[COMMIT_PATH] = commit.encode()
+    responses[run_path(commit)] = {"workflow_runs": []}
     return commit
 
 
@@ -80,13 +64,13 @@ def build_fixture(repository, output, workflow, architecture, commit, run_id, re
     return archive
 
 
-def test_prepared_creator_repo_reaches_private_install_and_publication(settings, listing, monkeypatch):
+def test_generic_creator_repo_installs_independent_copies_and_preserves_approved_revision(settings, listing, monkeypatch):
     import requests
 
     from app.main import create_app
     from runtime_test_support import TestRuntime
 
-    with TemporaryDirectory(prefix="vh043-", dir="/tmp") as directory:
+    with TemporaryDirectory(prefix="vh044-", dir="/tmp") as directory:
         temp = Path(directory)
         local = settings.model_copy(update={
             "data_dir": temp, "database_url": SecretStr(str(settings.db_url)), "runtime_operator": "release-viber",
@@ -95,20 +79,14 @@ def test_prepared_creator_repo_reaches_private_install_and_publication(settings,
         runtime = TestRuntime(local, range(19760, 19800))
         label = f"io.vibehub.release-test={runtime.namespace}"
         repository = temp / "creator"
+        copytree(FIXTURE, repository)
         (repository / ".github" / "workflows").mkdir(parents=True)
         workflow_file = (ROOT / "docs" / "creator-ci" / "vibehub-package.yml").read_text()
         (repository / ".github" / "workflows" / "vibehub-package.yml").write_text(workflow_file)
         workflow = yaml.safe_load(workflow_file)
-        (repository / "Dockerfile").write_text(f"""FROM {RELAY}
-LABEL {label}
-COPY entry.py /fixture.py
-USER root
-RUN mkdir -p /data/notes && chown 10001:10001 /data/notes
-USER 10001:10001
-EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/python", "-B", "/fixture.py"]
-""")
-        (repository / "entry.py").write_text(APP)
+        with (repository / "container/Journal.Dockerfile").open("a") as file:
+            file.write(f"\nLABEL {label}\n")
+        manifest = (repository / "vibehub.yaml").read_text()
         git(repository, "init", "-q", "-b", "main")
         responses = {API_PATH: METADATA, RELEASE_PATH: upstream_error(RELEASE_PATH, 404)}
         mock_github(monkeypatch, responses)
@@ -133,18 +111,20 @@ ENTRYPOINT ["/usr/local/bin/python", "-B", "/fixture.py"]
         try:
             with runtime.engine() as engine:
                 arch = engine.architecture
+                engine.image(RELAY)
             with runtime.running(), loopback_client(app) as creator, loopback_client(app) as admin, requests.Session() as browser:
                 browser.trust_env = False
                 sign_in(creator, "release-viber")
                 sign_in(admin)
-                bad = commit_fixture(repository, responses, PREPARED_MANIFEST.replace("egress: deny", "egress: allow"))
+                bad = commit_fixture(repository, responses, manifest.replace("egress: deny", "egress: allow"))
                 blocked = preview(creator)
                 assert blocked["source"]["commit"] == bad and blocked["report"]["status"] == "needs_attention"
 
-                commit = commit_fixture(repository, responses, PREPARED_MANIFEST)
+                commit = commit_fixture(repository, responses, manifest)
                 prepared = preview(creator)
                 assert prepared["source"]["commit"] == commit and prepared["source"]["build_issue"] is None
-                draft = add(creator, {**listing, "name": "Release fixture", "source": source_pin(prepared)})
+                draft = add(creator, {**listing, "name": "Counter Journal", "preview_id": prepared["preview_id"],
+                                      "links": {"repository": REPOSITORY_URL}})
                 path = f"{APP_API}/{draft['id']}"
                 params = {"application_id": draft["id"]}
                 assert admin.get(f"/api/v1/admin/apps/{draft['id']}").status_code == 404
@@ -163,24 +143,68 @@ ENTRYPOINT ["/usr/local/bin/python", "-B", "/fixture.py"]
                 )
                 terminal("approve-staged-package", draft["slug"], "--image", image, "--relay-base", RELAY, "--approve")
                 [package] = creator.get(f"{APPS}/packages", params=params).json()["packages"]
+                assert package["app_id"] == "org.example.counter-journal" and package["version"] == "2.3.0"
+                assert package["authentication"] == "none"
+                with runtime.engine() as engine:
+                    labels = engine.image(image).attrs["Config"]["Labels"]
+                    assert labels["org.opencontainers.image.version"] == "2.3.0"
+                    assert labels["io.vibehub.application.id"] == package["app_id"]
+                other = add(creator, {"name": "Different application"})
+                assert creator.get(f"{APPS}/packages", params={"application_id": other["id"]}).json()["packages"] == []
 
-                payload = {"package_id": package["id"], "install_key": str(uuid4())}
+                payload = {"package_id": package["id"], "install_key": str(uuid4()), "application_id": draft["id"]}
                 assert admin.post(f"{APPS}/install", json=payload).status_code == 403
-                copies = [creator.post(f"{APPS}/install", json={**payload, "install_key": str(uuid4()), "display_name": name})
-                          for name in ("Fixture A", "Fixture B")]
-                assert all(copy.status_code == 201 and copy.json()["managed"]["state"] == "running" for copy in copies), [
-                    copy.text for copy in copies
-                ]
-                first, second = [f"{APPS}/{copy.json()['id']}" for copy in copies]
-                assert admin.post(first + "/open").status_code == 404
-                left, right = [creator.post(copy + "/open").json()["url"] for copy in (first, second)]
-                assert left != right and left.startswith("http://localhost:") and right.startswith("http://localhost:")
-                assert browser.post(left + "/entry", data=b"one private note", timeout=5).status_code == 204
-                assert browser.get(right + "/entry", timeout=5).content == b""
 
-                new_commit = commit_fixture(repository, responses, PREPARED_MANIFEST.replace('"1.2.0"', '"1.2.1"'))
-                # Use the previously checked source data and the new immutable commit to select the next release.
-                assert creator.put(path + "/package", json={**source_pin(prepared), "commit": new_commit}).status_code == 200
+                def install(name):
+                    response = creator.post(f"{APPS}/install", json={**payload, "install_key": str(uuid4()), "display_name": name})
+                    assert response.status_code == 201, response.text
+                    copy = response.json()
+                    assert copy["managed"]["state"] == "running" and copy["managed"]["health"] is True, copy
+                    return f"{APPS}/{copy['id']}"
+
+                def fixture_containers(engine):
+                    return engine.client.containers.list(filters={"label": [*runtime.filters["label"], "io.vibehub.role=app"]})
+
+                first = install("Journal A")
+                assert admin.post(first + "/open").status_code == 404
+                left = creator.post(first + "/open").json()["url"]
+                assert browser.get(left + "/", timeout=5).text == "Counter Journal"
+                assert browser.get(left + "/readyz", timeout=5).text == "ready"
+                assert browser.get(left + "/api/health", timeout=5).status_code == 404
+                assert browser.put(left + "/entry", data=b"one private note", timeout=5).status_code == 204
+                assert creator.post(first + "/runtime/restart").json()["managed"]["state"] == "running"
+                assert browser.get(left + "/entry", timeout=5).content == b"one private note"
+                with runtime.engine() as engine:
+                    [original] = fixture_containers(engine)
+                    original_volume = original.attrs["Mounts"][0]["Name"]
+                    assert original.attrs["Mounts"][0]["Destination"] == "/var/journal/entries"
+                    assert original.attrs["Config"]["User"] == "10021:10021"
+                    assert original.attrs["HostConfig"]["ReadonlyRootfs"]
+                    assert not any((original.attrs["NetworkSettings"]["Ports"] or {}).values())
+
+                second = install("Journal B")
+                right = creator.post(second + "/open").json()["url"]
+                assert left != right and left.startswith("http://localhost:") and right.startswith("http://localhost:")
+                assert browser.get(right + "/entry", timeout=5).content == b""
+                assert browser.put(right + "/entry", data=b"a different private note", timeout=5).status_code == 204
+                assert creator.post(first + "/runtime/recreate").json()["managed"]["state"] == "running"
+                assert browser.get(left + "/entry", timeout=5).content == b"one private note"
+                assert browser.get(right + "/entry", timeout=5).content == b"a different private note"
+                with runtime.engine() as engine:
+                    containers = fixture_containers(engine)
+                    assert len(containers) == 2 and original.id not in {container.id for container in containers}
+                    assert len({container.attrs["Mounts"][0]["Name"] for container in containers}) == 2
+                    assert original_volume in {container.attrs["Mounts"][0]["Name"] for container in containers}
+
+                new_commit = commit_fixture(repository, responses, manifest.replace('"2.3.0"', '"2.3.1"'))
+                latest = preview(creator)
+                assert [target["id"] for target in latest["existing"]] == [draft["id"]]
+                applied = creator.post(path + "/import", json={
+                    "preview_id": latest["preview_id"], "revision": draft["revision"], "track_build": True,
+                })
+                assert applied.status_code == 200, applied.text
+                assert applied.json()["source_repository"]["commit"] == new_commit
+                assert applied.json()["version"] == draft["version"]
                 newer = build_fixture(repository, temp, workflow, arch, new_commit, 9, responses)
                 assert creator.post(path + "/package/refresh").json()["build"]["status"] == "artifact_ready"
                 assert "ZIP does not match" in terminal("stage-package", draft["slug"], archive, succeeds=False)
@@ -193,7 +217,7 @@ ENTRYPOINT ["/usr/local/bin/python", "-B", "/fixture.py"]
                 assert creator.post(first + "/runtime/restart").json()["managed"]["state"] == "running"
                 assert browser.get(left + "/entry", timeout=5).content == b"one private note"
 
-                public = moderate(admin, transition(creator, draft, "submit"), "publish")
+                public = moderate(admin, transition(creator, applied.json(), "submit"), "publish")
                 assert public["package_release"]["status"] == "awaiting_approval"
                 assert admin.get(f"/api/v1/apps/{draft['slug']}").status_code == 200
         finally:

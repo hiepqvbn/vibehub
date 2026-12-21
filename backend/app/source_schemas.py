@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.package_schemas import CommitSha
 from runtime_agent.manifest import Architecture, Profile
@@ -16,10 +16,21 @@ class RepositorySource(BaseModel):
     release_tag: str | None = None
 
 
+CheckGroup = Literal["application", "build", "runtime", "verification"]
+CheckStatus = Literal["passed", "needs_attention", "missing", "unverified", "unsupported"]
+CheckBlock = Literal["installation", "creator_build"]
+CompatibilityStatus = Literal["ready_for_review", "needs_attention", "missing", "unavailable"]
+
+
 class CompatibilityCheck(BaseModel):
     label: str
-    status: Literal["passed", "needs_attention", "unverified"]
+    status: CheckStatus
     detail: str
+    key: str | None = None
+    group: CheckGroup = "application"
+    why: str | None = None
+    action: str | None = None
+    blocks: CheckBlock | None = None
 
 
 class ManifestSummary(BaseModel):
@@ -39,6 +50,8 @@ class ManifestSummary(BaseModel):
 
 class CompatibilityReport(BaseModel):
     profile: Profile
-    status: Literal["ready_for_review", "needs_attention", "missing", "unavailable"]
+    status: CompatibilityStatus
     manifest: ManifestSummary | None = None
-    checks: list[CompatibilityCheck]
+    checks: list[CompatibilityCheck] = Field(default_factory=list)
+    commit: CommitSha | None = None
+    build_run_id: int | None = Field(default=None, gt=0)

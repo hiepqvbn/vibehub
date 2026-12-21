@@ -50,7 +50,8 @@ to stop the development servers.
   repository or inspect a local `vibehub.yaml` for a private app. Review the
   pinned source and compatibility report. Choose an existing listing to
   update or explicitly save a separate private draft. Use the creator
-  integration prompt when preparing an app for hosting.
+  integration prompt to carry the findings, manifest contract and creator CI
+  template into Codex in the app repository.
   [Studio guide](docs/STUDIO.md) · [User journeys](docs/USER_JOURNEYS.md)
 
 ## Admin Console
@@ -132,7 +133,7 @@ VIBEHUB_FRONTEND_PORT=5176 VIBEHUB_BACKEND_PORT=8801 make dev-demo
 | `make migrate` | Apply outstanding Alembic migrations |
 | `make test` | Run backend tests with temporary databases |
 | `make test-browser` | Run Playwright against a temporary catalog using spare loopback ports |
-| `make test-runtime` | Run Docker integration using a local test image and fresh labeled resources |
+| `make test-runtime` | Exercise the generic Node.js creator build and legacy Inventory using fresh labeled Docker resources |
 | `make build` | Type-check and bundle the frontend into `frontend/dist/` |
 
 Install Chromium with `npm --prefix frontend exec -- playwright install chromium`
@@ -141,6 +142,15 @@ Use `VIBEHUB_TEST_IMAGE=inventory-vibehub-test:local make test-browser` to
 include the managed-browser scenario. Add `VIBEHUB_TEST_INVENTORY_GITHUB=1`
 to verify the real public repository import within that disposable catalog.
 [v0.4a.3 verification](docs/V04A3_VERIFICATION.md)
+
+`make test-runtime` uses the reviewed local Inventory test image for legacy
+coverage. It builds Counter Journal from the official Node.js Alpine image
+and uses a local `python:3.12-alpine` relay base. Fetch the relay base with
+`docker pull python:3.12-alpine`, or set `VIBEHUB_TEST_RELAY_IMAGE` to another
+reviewed Python relay base. Use `make test-runtime VIBEHUB_TEST_IMAGE=` for
+the generic test alone. The creator workflow build step runs locally with
+mock GitHub API responses. [Creator integration guide](docs/CREATOR_INTEGRATION_PROMPT.md) ·
+[v0.4a.4 verification](docs/V04A4_VERIFICATION.md)
 
 ## Configuration and database upgrades
 

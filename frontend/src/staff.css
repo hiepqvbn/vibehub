@@ -55,6 +55,12 @@
 .compatibility-checks { list-style: none; margin: 0; padding: 0; }
 .compatibility-checks li { border-top: 1px solid var(--line); padding-block: 9px; }
 .compatibility-checks p { margin-block-start: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.compatibility-next { padding: 10px 12px; background: var(--accent-tint); border-radius: 10px; overflow-wrap: anywhere; }
+.compatibility-next p { margin-block-start: 4px; white-space: pre-wrap; }
+.compatibility-groups details { border-top: 1px solid var(--line); }
+.compatibility-groups summary { cursor: pointer; font-weight: 690; padding-block: 10px; }
+.compatibility-groups .import-facts { margin-block-end: 10px; }
+.prompt-text { max-block-size: 26rem; overflow: auto; }
 .import-homepage { gap: 4px; }
 .listing-form fieldset, .platform-field { min-width: 0; margin: 0; padding: 0; border: 0; }
 .platform-field legend { font-weight: 690; font-size: .89rem; margin-block-end: 7px; }

@@ -12,6 +12,7 @@ from docker.errors import APIError, DockerException, NotFound
 from docker.types import Mount
 from requests.exceptions import RequestException
 
+from . import legacy_inventory
 from .manifest import Manifest, ManifestError, Profile
 from .protocol import DOCKER_OFFLINE, AgentError, Usage
 from .store import NON_ROOT_USER, Approval, Record, Store, now
@@ -143,6 +144,7 @@ class Engine:
 
     def inspect_application(self, manifest: Manifest, profile: Profile, reference: str):
         manifest.local_authentication(profile)
+        manifest.check_local_configuration()
         if self.architecture not in manifest.package.architectures:
             raise ManifestError(f"The manifest does not support Linux {self.architecture}.")
         image = self.image(reference)
@@ -150,15 +152,15 @@ class Engine:
         user = config.get("User", "")
         if not re.fullmatch(NON_ROOT_USER, user):
             raise ManifestError("The application image must declare a numeric non-root UID and GID.")
-        if profile == "inventory-v03" and user != "10001:10001":
-            raise ManifestError("The reviewed Inventory profile requires UID and GID 10001.")
+        if profile == "inventory-v03":
+            legacy_inventory.check_image_user(user)
         if set(config.get("Volumes") or {}) - {volume.path for volume in manifest.storage}:
             raise ManifestError("The image declares volumes outside the approved storage paths.")
         if f"{manifest.http.internal_port}/tcp" not in (config.get("ExposedPorts") or {}):
             raise ManifestError("The image must expose the manifest’s internal TCP port.")
         environment = dict(entry.split("=", 1) for entry in config.get("Env") or [] if "=" in entry)
         for variable in manifest.configuration:
-            if variable.required and (variable.secret or not environment.get(variable.key)):
+            if variable.required and not environment.get(variable.key):
                 raise ManifestError(f"{variable.key} requires configuration this local runtime cannot supply.")
         for volume in manifest.storage:
             if volume.config_key and environment.get(volume.config_key) != volume.path:
