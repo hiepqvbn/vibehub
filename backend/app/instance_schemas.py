@@ -95,6 +95,7 @@ class InstallListing(BaseModel):
 
 class InstallOptions(BaseModel):
     enabled: bool = False
+    gui_approval: bool = False
     reason: str | None = None
     availability: Availability | None = None
     approved_packages: int | None = None

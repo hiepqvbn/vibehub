@@ -34,7 +34,9 @@ and select **Associate package**. For an existing listing link, the same
 button records the relationship under the application's stable ID. Each
 application may have more than one approved version.
 
-When browser approval is enabled, use **Review prepared package** to
-inspect a candidate and confirm the exact images. Approve it, then choose
-its association from **Approved packages**. Review publication separately
-under **Review queue**. [Package approval](PACKAGE_APPROVAL.md)
+When browser approval is enabled, choose **Review prepared build** for a
+creator ZIP staged with its relay image. Check the pinned source, listing
+and both exact images, then choose **Approve for this listing**. For a
+standalone image, choose **Review prepared package**, approve it, and select
+its association under **Approved packages**. Publication uses **Review
+queue**. [Package approval](PACKAGE_APPROVAL.md)

@@ -117,9 +117,11 @@ Catalog reads work when that snapshot is unavailable.
 The agent optionally accepts candidate review and approval requests from
 the same private socket. The Admin API also requires local operator
 eligibility. Candidates originate in the agent's private staging records
-after a terminal operator validates a local manifest and images. The agent
-checks the review token and immutable IDs before recording an approval.
-Catalog association and publication remain separate actions.
+after a terminal operator validates a local manifest or stages a creator
+ZIP with its relay image. The agent checks the review token and immutable
+IDs before recording an approval. For a creator build, the API rechecks the
+listing scope and staged build while committing the approval reference and
+package association together. Publication uses the catalog review flow.
 [Runtime security](RUNTIME_SECURITY.md) · [Package approval](PACKAGE_APPROVAL.md)
 
 ## Schema upgrades

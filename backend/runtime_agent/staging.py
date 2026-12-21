@@ -1,4 +1,4 @@
-"""Terminal-only handoff of a creator's GitHub Actions image archive."""
+"""Terminal staging of a creator's GitHub Actions image archive."""
 
 import json
 import re
@@ -16,13 +16,14 @@ from app.core.config import Settings
 from app.core.errors import Problem
 from app.db.database import engine_for, session_factory
 from app.models import Application, StudioRelease
-from app.package_schemas import BuildProgress, StagedImage
+from app.package_schemas import BuildProgress, StagedImage, StagedImageRecord
 from app.services import package_links
 
+from . import preparation
 from .docker_host import DOCKER_ERRORS, local_engine, operation_error
 from .manifest import parse_manifest
-from .protocol import AgentError
-from .store import Store
+from .protocol import AgentError, CreatorBuild
+from .store import Approval, Store
 
 INVALID_ARCHIVE = "Expected a single untagged Docker image archive from the creator workflow."
 MAX_ARCHIVE_METADATA = 64 * 1024
@@ -103,23 +104,41 @@ def stage_archive(settings: Settings, release: StudioRelease, store: Store, arch
         return StagedImage(run_id=build.run_id, artifact=artifact, image_id=image.id)
 
 
-def approve_image(settings: Settings, release: StudioRelease, store: Store, slug: str, image_id: str, relay: str):
-    if release.staged_image is None:
-        raise AgentError(409, "Stage the creator’s artifact before approving it.")
-    stage = StagedImage.model_validate(release.staged_image)
-    if image_id != stage.image_id:
-        raise AgentError(409, "Pass the exact staged local image ID shown in Studio.")
+def inspect_staged_image(settings: Settings, release: StudioRelease, stage: StagedImage, slug: str, relay: str) -> Approval:
     manifest = parse_manifest(release.manifest_document)
     with local_engine(settings.runtime_docker_socket) as engine:
-        approval = engine.approve(manifest, release.profile, image_id, relay, slug, artifact_digest=stage.artifact.digest)
+        approval = engine.approve(manifest, release.profile, stage.image_id, relay, slug, artifact_digest=stage.artifact.digest)
     if approval.image_id != stage.image_id or approval.architecture != stage.artifact.architecture:
         raise AgentError(409, "The local image no longer matches the staged image ID and architecture.")
-    return store.register(approval)
+    return approval
+
+
+def stage_release(settings: Settings, release: StudioRelease, store: Store, slug: str, archive: Path,
+                  relay: str | None) -> StagedImageRecord:
+    staged = stage_archive(settings, release, store, archive)
+    previous = StagedImageRecord.model_validate(release.staged_image) if release.staged_image else None
+    same_image = previous is not None and previous.model_dump(exclude={"candidate_id"}) == staged.model_dump()
+    candidate_id = previous.candidate_id if same_image else None
+    if relay is not None:
+        proposal = inspect_staged_image(settings, release, staged, slug, relay)
+        source = CreatorBuild(
+            application_id=release.application_id, repository_url=release.repository_url, commit=release.commit,
+            run_id=staged.run_id, artifact_id=staged.artifact.id, artifact_digest=staged.artifact.digest,
+        )
+        candidate_id = preparation.enqueue(store, proposal, release.manifest_digest, creator_build=source,
+                                           previous_id=candidate_id).id
+    result = StagedImageRecord(**staged.model_dump(), candidate_id=candidate_id)
+    release.staged_image = result.model_dump(mode="json", exclude_none=True)
+    if not same_image:
+        release.approved_package_id = None
+    return result
 
 
 def run(settings: Settings, command: str, slug: str, *, archive: Path | None = None, image=None, relay=None) -> None:
     if settings.lan_ip is not None:
         raise AgentError(403, "Use the loopback-only local catalog to stage or approve a creator build.")
+    if command == "stage-package" and relay is not None and not settings.runtime_gui_approval:
+        raise AgentError(403, "Enable VIBEHUB_RUNTIME_GUI_APPROVAL before preparing a creator build for browser review.")
     store = Store(settings.runtime_directory)
     engine = engine_for(settings)
     try:
@@ -130,15 +149,20 @@ def run(settings: Settings, command: str, slug: str, *, archive: Path | None = N
             if release is None:
                 raise AgentError(404, "No creator build is tracked for this listing. Check its Studio slug.")
             if command == "stage-package":
-                stage = stage_archive(settings, release, store, archive)
-                if release.staged_image != stage.model_dump(mode="json"):
-                    release.staged_image = stage.model_dump(mode="json")
-                    release.approved_package_id = None
+                stage = stage_release(settings, release, store, slug, archive, relay)
                 repo.commit(db)
                 print(f"Staged {slug} at {release.commit} · Linux {stage.artifact.architecture}")
                 print(f"Manifest {release.manifest_digest}\nLocal image {stage.image_id}")
+                if relay is not None:
+                    print(f"Open Admin Console → Packages to review the prepared build ({stage.candidate_id}).")
             else:
-                package = approve_image(settings, release, store, slug, image, relay)
+                if release.staged_image is None:
+                    raise AgentError(409, "Stage the creator’s artifact before approving it.")
+                stage = StagedImage.model_validate(release.staged_image)
+                if image != stage.image_id:
+                    raise AgentError(409, "Pass the exact staged local image ID shown in Studio.")
+                package = store.register(inspect_staged_image(settings, release, stage, slug, relay))
+                release.staged_image = stage.model_dump(mode="json")
                 release.approved_package_id = package.id
                 package_links.link(db, package.id, release.application_id)
                 print(f"Approved {slug} at {release.commit} · Linux {package.architecture}")

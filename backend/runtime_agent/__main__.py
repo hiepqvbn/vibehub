@@ -32,6 +32,7 @@ def main() -> None:
     stage = commands.add_parser("stage-package")
     stage.add_argument("catalog_slug")
     stage.add_argument("archive", type=Path)
+    stage.add_argument("--relay-base", help="Prepare this build for browser approval with a reviewed local relay image.")
     staged = commands.add_parser("approve-staged-package")
     staged.add_argument("catalog_slug")
     staged.add_argument("--image", required=True)

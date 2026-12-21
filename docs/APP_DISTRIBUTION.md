@@ -26,10 +26,10 @@ display other distribution options while the runtime is offline.
 2. Review the manifest checks and the commit and release information. Update
    the existing listing, explicitly link an unlinked draft, or save a new
    draft. A source check can be saved while the existing listing is published.
-3. Under **Admin Console → Packages**, inspect the trusted approved package.
-   Select the Studio listing, confirm the relationship, and choose
-   **Associate package**. If the terminal has prepared a fresh candidate
-   and browser approval is enabled, review and approve it first.
+3. For a tracked creator build, stage the downloaded ZIP and its relay,
+   then choose **Review prepared build → Approve for this listing** in
+   **Admin Console → Packages**. For an existing standalone approval,
+   inspect it, choose the listing and select **Associate package**.
 4. Return to the listing in **Studio**. Choose **Install privately** and give
    the copy a recognizable name. Review the storage and permissions. When
    the health check passes, choose **Open** or **Go to My Apps**.
@@ -61,8 +61,7 @@ loopback endpoint. [Runtime security](RUNTIME_SECURITY.md)
 | Mac operator | Set the local runtime operator, install runtime prerequisites, and start the runtime agent. To enable browser approval, set `VIBEHUB_RUNTIME_GUI_APPROVAL=true` and prepare each candidate in the terminal. |
 
 The existing Inventory approval can be inspected, linked, and installed
-through the website. New image builds or loads and terminal preparation
-remain local operator tasks. The optional creator ZIP handoff uses
-`stage-package` and `approve-staged-package`. Trusted remote distribution
-could later remove manual ZIP transfer and local image loading. Deployment
-and service configuration remain server operator tasks. [Package approval](PACKAGE_APPROVAL.md)
+through the website. Creator ZIP preparation uses `stage-package` on the Mac.
+The operator chooses browser review or `approve-staged-package` for final
+approval. Deployment and service configuration are operator tasks.
+[Package approval](PACKAGE_APPROVAL.md)

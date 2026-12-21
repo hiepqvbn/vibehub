@@ -44,13 +44,14 @@ def inspect_package(package_id: UUID4, access: RuntimeAccess) -> PackageReview:
 
 
 @router.get("/packages/candidates/{candidate_id}")
-def inspect_candidate(candidate_id: UUID4, access: RuntimeAccess) -> PackageReview:
-    return package_admin.inspect(access, candidate_id, candidate=True)
+def inspect_candidate(candidate_id: UUID4, db: DB, actor: Admin, access: RuntimeAccess) -> PackageReview:
+    return package_admin.inspect_candidate(db, actor, access, candidate_id)
 
 
 @router.post("/packages/candidates/{candidate_id}/approve")
-def approve_candidate(candidate_id: UUID4, payload: package_admin.CandidateApprovalInput, access: RuntimeAccess) -> PackageReview:
-    return package_admin.approve(access, candidate_id, payload)
+def approve_candidate(candidate_id: UUID4, payload: package_admin.CandidateApprovalInput,
+                      db: DB, actor: Admin, access: RuntimeAccess) -> PackageReview:
+    return package_admin.approve(db, actor, access, candidate_id, payload)
 
 
 @router.put("/packages/{package_id}/application")

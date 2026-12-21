@@ -21,8 +21,7 @@ const confirmations: Record<Transition, string> = {
   reject: 'Submission rejected.', archive: 'Application archived.', restore: 'Draft restored.',
 }
 
-function PrivateInstallation({ app }: { app: ManagedApp }) {
-  const options = useInstallOptions({ listingId: app.id })
+function PrivateInstallation({ app, options }: { app: ManagedApp; options: ReturnType<typeof useInstallOptions> }) {
   const actions = useInstanceActions(options.retry)
   const { account } = useAuth()
   const [chosen, setChosen] = useState<number>()
@@ -62,7 +61,7 @@ function PrivateInstallation({ app }: { app: ManagedApp }) {
       {actions.fallback && <a className="text-link" href={actions.fallback} target="_blank" rel="noopener noreferrer">Continue to app</a>}
       {!available && options.data?.enabled && options.data.reason && <p className="connection-hint">{options.data.reason}</p>}
       {options.data?.enabled && account?.role === 'admin' && <Link className="text-link"
-        to="/admin/packages" state={{ applicationId: app.id }}>Review packages in Admin Console</Link>}
+        to="/admin/packages" state={{ applicationId: app.id }}>{packageReview.openConsole}</Link>}
     </section>
   )
 }
@@ -159,6 +158,7 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
   }
 
   const archived = app?.status === 'archived'
+  const options = useInstallOptions(app && { listingId: app.id }, !!app && !admin && !archived)
   const pending = app?.status === 'pending_review'
   const published = app?.status === 'published'
   const canEdit = admin ? published : !archived && !pending
@@ -219,7 +219,12 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
             )}
           </section>}
           {app?.package_release && <PackageReview id={app.id} slug={app.slug} release={app.package_release}
-            canRefresh={!admin && !archived} onRefresh={package_release => setApp(current => current && { ...current, package_release })} />}
+            canRefresh={!admin && !archived}
+            operator={options.data?.enabled ? options.data.gui_approval ? 'browser' : 'terminal' : undefined}
+            onRefresh={package_release => {
+              setApp(current => current && { ...current, package_release })
+              options.retry()
+            }} />}
         </div>
         <aside className="editor-actions">
           <div className="editor-panel form-stack">
@@ -241,7 +246,7 @@ function EditorWorkspace({ initial, admin, refresh }: { initial?: ManagedApp; ad
                 <ExternalLink size={16} aria-hidden="true" /> View public listing
               </Link>}
               {!admin && !archived && <div id="studio-packages">
-                <PrivateInstallation app={app} key={`${app.package_release?.status}:${app.package_release?.stage?.image_id}`} />
+                <PrivateInstallation app={app} options={options} />
               </div>}
               {!admin && !archived && <Link className="button secondary" to="/studio/import"
                 state={{ listingId: app.id, repository: app.source_repository?.repository_url ?? app.links.repository,

@@ -38,6 +38,10 @@ class Approval(Message):
     approved: bool = True
     approved_at: datetime = Field(default_factory=now)
 
+    def same_package(self, other: "Approval") -> bool:
+        generated = {"id", "approved_at"}
+        return self.model_dump(exclude=generated) == other.model_dump(exclude=generated)
+
 
 class Record(Message):
     id: UUID4
@@ -123,9 +127,8 @@ class Store:
 
     def register(self, new: Approval) -> Approval:
         with self.lock("registry"):
-            fields = {"id", "approved_at"}
             for old in self.packages():
-                if old.model_dump(exclude=fields) == new.model_dump(exclude=fields):
+                if old.same_package(new):
                     return old
             self.write(self.directory / f"package-{new.id.hex}.json", new.model_dump_json(indent=2))
         return new

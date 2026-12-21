@@ -134,8 +134,8 @@ They use a temporary catalog, a private agent directory, fresh test volumes,
 and spare ports. At cleanup they remove their own test resources.
 
 `make test-runtime` also builds a disposable Git repository with the creator
-workflow's build step. It simulates GitHub's metadata responses, then stages
-and approves the ZIP using the terminal commands and verifies installation on
-the real Docker engine. The test checks a failed manifest, a changed image,
-unauthorized access, two independent copies, and catalog publication.
+workflow's build step. It simulates GitHub's metadata responses, stages the
+ZIP with a reviewed relay, and exercises the browser approval API through the
+private agent socket. It verifies exact-image approval, listing association,
+terminal fallback and two independent copies on the real Docker engine.
 [Verification record](V04A_VERIFICATION.md)

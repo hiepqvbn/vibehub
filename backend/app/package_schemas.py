@@ -1,12 +1,10 @@
-from typing import Annotated, Literal
-from uuid import UUID
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, UUID4
 
 from runtime_agent.manifest import Architecture, Manifest, Profile
+from runtime_agent.protocol import CommitSha, Digest
 
-CommitSha = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
-Digest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
 PackageStatus = Literal["untracked", "awaiting_image", "awaiting_approval", "approved"]
 HostingStatus = Literal[
     "unchecked", "source_only", "manifest_missing", "issues", "check_unavailable", "package_review",
@@ -45,9 +43,14 @@ class StagedImage(BaseModel):
     image_id: Digest
 
 
+class StagedImageRecord(StagedImage):
+    candidate_id: UUID4 | None = None
+
+
 class ReleaseView(BaseModel):
     source: SourcePreview
     manifest: Manifest
     build: BuildProgress
     stage: StagedImage | None
     status: PackageStatus
+    browser_review_prepared: bool = False

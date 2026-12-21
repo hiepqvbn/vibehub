@@ -25,6 +25,7 @@ State = Literal[
 DesiredState = Literal["running", "stopped", "removed"]
 Lifecycle = Literal["start", "stop", "restart", "recreate", "remove"]
 Digest = Annotated[str, StringConstraints(pattern=r"^sha256:[0-9a-f]{64}$")]
+CommitSha = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{40}$")]
 
 
 class Message(BaseModel):
@@ -90,6 +91,15 @@ class PackageSummary(Message):
     storage_count: int | None = None
 
 
+class CreatorBuild(Message):
+    application_id: int = Field(gt=0)
+    repository_url: str = Field(pattern=r"^https://github\.com/[a-z0-9][a-z0-9-]{0,38}/[a-z0-9_.-]{1,100}$")
+    commit: CommitSha
+    run_id: int = Field(gt=0)
+    artifact_id: int = Field(gt=0)
+    artifact_digest: Digest
+
+
 class PackageReview(Message):
     id: UUID4
     manifest: Manifest
@@ -99,6 +109,8 @@ class PackageReview(Message):
     relay_image_id: Digest
     manifest_digest: Digest | None = None
     review_token: Digest | None = None
+    user: str | None = None
+    creator_build: CreatorBuild | None = None
 
 
 class CandidateSummary(Message):
@@ -106,6 +118,8 @@ class CandidateSummary(Message):
     name: str
     version: str
     architecture: Architecture
+    application_id: int | None = None
+    approved_package_id: UUID4 | None = None
 
 
 class Candidates(Message):

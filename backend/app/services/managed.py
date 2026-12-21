@@ -89,10 +89,11 @@ def install_options(
     identity = InstallListing.model_validate(listing) if listing else None
     if reason := access.restriction:
         return InstallOptions(reason=reason)
+    gui_approval = actor.role == "admin" and access.settings.runtime_gui_approval
     try:
         result = fetch_packages(access)
     except AgentError as error:
-        return InstallOptions(enabled=True, reason=error.detail, availability=Availability(
+        return InstallOptions(enabled=True, gui_approval=gui_approval, reason=error.detail, availability=Availability(
             available=False, reason=error.detail,
         ), application=identity, instances=installed_for(db, actor, access, listing_id, []))
 
@@ -108,7 +109,7 @@ def install_options(
         )]
     related = installed_for(db, actor, access, listing_id, [package.id for package in packages])
     return InstallOptions(
-        enabled=True, reason=result.availability.reason, availability=result.availability,
+        enabled=True, gui_approval=gui_approval, reason=result.availability.reason, availability=result.availability,
         approved_packages=len(packages) if listing is None else None, application=identity, packages=packages,
         installable_applications=sorted({assignments[item.id] for item in packages if item.available and item.id in assignments}),
         instances=related,

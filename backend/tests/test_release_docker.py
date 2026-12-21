@@ -22,6 +22,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "counter-journal"
 RELAY = os.environ.get("VIBEHUB_TEST_RELAY_IMAGE")
 pytestmark = pytest.mark.skipif(not RELAY, reason="Run make test-runtime with a reviewed local Python relay image.")
 
+
 def git(repository, *args):
     return subprocess.check_output([
         "git", "-c", "user.name=VibeHub Test", "-c", "user.email=test@example.org", "-C", str(repository), *args,
@@ -70,12 +71,13 @@ def test_generic_creator_repo_installs_independent_copies_and_preserves_approved
     from app.main import create_app
     from runtime_test_support import TestRuntime
 
-    with TemporaryDirectory(prefix="vh044-", dir="/tmp") as directory:
+    with TemporaryDirectory(prefix="vh045-", dir="/tmp") as directory:
         temp = Path(directory)
         local = settings.model_copy(update={
-            "data_dir": temp, "database_url": SecretStr(str(settings.db_url)), "runtime_operator": "release-viber",
+            "data_dir": temp, "database_url": SecretStr(str(settings.db_url)), "runtime_operator": "release-operator",
+            "runtime_gui_approval": True,
         })
-        add_account(local, "release-viber", "user")
+        add_account(local, "release-operator", "admin")
         runtime = TestRuntime(local, range(19760, 19800))
         label = f"io.vibehub.release-test={runtime.namespace}"
         repository = temp / "creator"
@@ -93,7 +95,7 @@ def test_generic_creator_repo_installs_independent_copies_and_preserves_approved
         config = {
             **os.environ, "VIBEHUB_DATA_DIR": directory, "VIBEHUB_PROFILE": "local", "VIBEHUB_LAN_IP": "",
             "VIBEHUB_DATABASE_URL": str(settings.db_url), "VIBEHUB_RUNTIME_OPERATOR": local.runtime_operator,
-            "VIBEHUB_RUNTIME_DOCKER_SOCKET": str(local.runtime_docker_socket),
+            "VIBEHUB_RUNTIME_DOCKER_SOCKET": str(local.runtime_docker_socket), "VIBEHUB_RUNTIME_GUI_APPROVAL": "true",
         }
 
         def terminal(*args, succeeds=True):
@@ -114,7 +116,7 @@ def test_generic_creator_repo_installs_independent_copies_and_preserves_approved
                 engine.image(RELAY)
             with runtime.running(), loopback_client(app) as creator, loopback_client(app) as admin, requests.Session() as browser:
                 browser.trust_env = False
-                sign_in(creator, "release-viber")
+                sign_in(creator, "release-operator")
                 sign_in(admin)
                 bad = commit_fixture(repository, responses, manifest.replace("egress: deny", "egress: allow"))
                 blocked = preview(creator)
@@ -131,9 +133,14 @@ def test_generic_creator_repo_installs_independent_copies_and_preserves_approved
 
                 archive = build_fixture(repository, temp, workflow, arch, commit, 7, responses)
                 assert creator.post(path + "/package/refresh").json()["build"]["status"] == "artifact_ready"
-                assert "Local image sha256:" in terminal("stage-package", draft["slug"], archive)
+                command = ("stage-package", draft["slug"], archive, "--relay-base", RELAY)
+                config["VIBEHUB_RUNTIME_GUI_APPROVAL"] = "false"
+                assert "Enable VIBEHUB_RUNTIME_GUI_APPROVAL" in terminal(*command, succeeds=False)
+                config["VIBEHUB_RUNTIME_GUI_APPROVAL"] = "true"
+                assert "Open Admin Console" in terminal(*command)
                 staged = creator.get(path).json()["package_release"]
                 assert staged["status"] == "awaiting_approval"
+                assert staged["browser_review_prepared"] is True
                 assert staged["stage"]["artifact"]["architecture"] == arch
                 image = staged["stage"]["image_id"]
                 assert creator.get(f"{APPS}/packages", params=params).json()["packages"] == []
@@ -141,8 +148,32 @@ def test_generic_creator_repo_installs_independent_copies_and_preserves_approved
                     "approve-staged-package", draft["slug"], "--image", "changed:tag", "--relay-base", RELAY,
                     "--approve", succeeds=False,
                 )
-                terminal("approve-staged-package", draft["slug"], "--image", image, "--relay-base", RELAY, "--approve")
+                packages_api = "/api/v1/admin/packages"
+                [candidate] = creator.get(packages_api).json()["candidates"]
+                assert candidate["application"]["id"] == draft["id"] and candidate["can_install"]
+                terminal(*command)
+                assert creator.get(packages_api).json()["candidates"] == [candidate]
+                review_path = f"{packages_api}/candidates/{candidate['id']}"
+                snapshot = creator.get(review_path).json()
+                assert snapshot["creator_build"] == {
+                    "application_id": draft["id"], "repository_url": REPOSITORY_URL, "commit": commit,
+                    "run_id": 7, "artifact_id": 107, "artifact_digest": staged["stage"]["artifact"]["digest"],
+                }
+                assert snapshot["image_id"] == image
+                with runtime.engine() as engine:
+                    assert snapshot["relay_image_id"] == engine.image(RELAY).id
+                    assert not engine.client.containers.list(all=True, filters=runtime.filters)
+                approval = {"confirmed": True, "review_token": snapshot["review_token"]}
+                assert admin.post(review_path + "/approve", json=approval).status_code == 403
+                assert creator.post(review_path + "/approve", json={**approval, "confirmed": False}).status_code == 422
+                result = creator.post(review_path + "/approve", json=approval)
+                assert result.status_code == 200, result.text
+                assert creator.post(review_path + "/approve", json=approval).json()["id"] == result.json()["id"]
+                assert creator.get(packages_api).json()["candidates"] == []
+                ready = creator.get(path).json()["package_release"]
+                assert ready["status"] == "approved" and ready["browser_review_prepared"] is False
                 [package] = creator.get(f"{APPS}/packages", params=params).json()["packages"]
+                assert package["id"] == result.json()["id"]
                 assert package["app_id"] == "org.example.counter-journal" and package["version"] == "2.3.0"
                 assert package["authentication"] == "none"
                 with runtime.engine() as engine:
@@ -208,7 +239,9 @@ def test_generic_creator_repo_installs_independent_copies_and_preserves_approved
                 newer = build_fixture(repository, temp, workflow, arch, new_commit, 9, responses)
                 assert creator.post(path + "/package/refresh").json()["build"]["status"] == "artifact_ready"
                 assert "ZIP does not match" in terminal("stage-package", draft["slug"], archive, succeeds=False)
-                terminal("stage-package", draft["slug"], newer)
+                terminal("stage-package", draft["slug"], newer, "--relay-base", RELAY)
+                [next_candidate] = creator.get(packages_api).json()["candidates"]
+                assert next_candidate["id"] != candidate["id"]
                 release = creator.get(path).json()["package_release"]
                 assert release["source"]["commit"] == new_commit and release["status"] == "awaiting_approval"
                 assert release["stage"]["image_id"] != image
@@ -220,6 +253,12 @@ def test_generic_creator_repo_installs_independent_copies_and_preserves_approved
                 public = moderate(admin, transition(creator, applied.json(), "submit"), "publish")
                 assert public["package_release"]["status"] == "awaiting_approval"
                 assert admin.get(f"/api/v1/apps/{draft['slug']}").status_code == 200
+                assert creator.post(review_path + "/approve", json=approval).status_code == 409
+                terminal("approve-staged-package", draft["slug"], "--image", release["stage"]["image_id"],
+                         "--relay-base", RELAY, "--approve")
+                approved = creator.get(f"{APPS}/packages", params=params).json()["packages"]
+                assert {item["version"] for item in approved} == {"2.3.0", "2.3.1"}
+                assert creator.get(packages_api).json()["candidates"] == []
         finally:
             runtime.clean()
             with runtime.engine() as engine:

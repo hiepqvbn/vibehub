@@ -35,11 +35,13 @@ export const packageReview = {
   title: 'Package review', listing: 'Listing review', track: 'Track this commit', refresh: 'Refresh build',
   installPrivately: 'Install privately', commit: 'Source commit', manifest: 'Pinned manifest',
   architecture: 'Architecture', image: 'Local image ID', stageHelp: 'Mac terminal commands',
+  prepareBuild: 'Prepare for browser review', openConsole: 'Review packages in Admin Console',
+  reviewPrepared: 'Review prepared build', approveForListing: 'Approve for this listing',
 }
 
 export const packageStatuses: Record<PackageStatus, string> = {
   untracked: 'No tracked build', awaiting_image: 'Awaiting local image',
-  awaiting_approval: 'Awaiting terminal approval', approved: 'Approved locally',
+  awaiting_approval: 'Awaiting package approval', approved: 'Approved locally',
 }
 
 export const hostingStatuses: Record<HostingStatus, string> = {

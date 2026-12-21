@@ -82,11 +82,12 @@ listing and choose **Track this commit** in the new preview. This saves the
 inspection and tracks the selected commit in one action. Keep the app ID
 across releases. Existing approvals and installations retain their versions.
 
-The Mac terminal operator stages the downloaded ZIP. Studio then shows the
-pinned manifest, source commit, architecture, and exact local image ID
-together. The same package review is visible to moderators while the listing
-is shared with the catalog. The terminal operator reviews and approves the
-image. [Package approval](PACKAGE_APPROVAL.md)
+The configured Admin operator can open **Prepare for browser review** in
+**Package review** to copy the terminal staging command. After staging the
+ZIP with the reviewed relay base, choose **Review prepared build** to open
+Admin Console. Explicit approval links the exact images to the listing.
+**Mac terminal commands** also shows the terminal approval path.
+[Package approval](PACKAGE_APPROVAL.md)
 
 ## Publication and visibility
 

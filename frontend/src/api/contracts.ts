@@ -77,6 +77,7 @@ export interface InstallListing {
 
 export interface InstallOptions {
   enabled: boolean
+  gui_approval: boolean
   reason: string | null
   availability: RuntimeAvailability | null
   approved_packages: number | null
@@ -313,6 +314,7 @@ export interface PackageRelease {
   build: { status: BuildStatus; run_id: number | null; artifacts: BuildArtifact[] }
   stage: { run_id: number; artifact: BuildArtifact; image_id: string } | null
   status: PackageStatus
+  browser_review_prepared?: boolean
 }
 export type CompatibilityStatus = 'ready_for_review' | 'needs_attention' | 'missing' | 'unavailable'
 export type CheckStatus = 'passed' | 'needs_attention' | 'missing' | 'unverified' | 'unsupported'
@@ -370,8 +372,17 @@ export interface PackageConsoleData {
   reason: string | null
   packages: Array<ApprovedPackage & { application: ImportTarget | null; associated: boolean; legacy: boolean }>
   applications: ImportTarget[]
-  candidates: Array<{ id: string; name: string; version: string; architecture: Architecture }>
+  candidates: PreparedPackage[]
   gui_approval: boolean
+}
+
+export interface PreparedPackage {
+  id: string
+  name: string
+  version: string
+  architecture: Architecture
+  application: ImportTarget | null
+  can_install: boolean
 }
 
 export interface LocalPackageReview {
@@ -382,6 +393,15 @@ export interface LocalPackageReview {
   relay_image_id: string
   manifest_digest: string | null
   review_token: string | null
+  user: string | null
+  creator_build: {
+    application_id: number
+    repository_url: string
+    commit: string
+    run_id: number
+    artifact_id: number
+    artifact_digest: string
+  } | null
   manifest: PackageRelease['manifest'] & {
     app: { name: string; repository?: string | null }
     network: { ingress: string; egress: string }

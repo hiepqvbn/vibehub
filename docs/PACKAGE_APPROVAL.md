@@ -15,13 +15,18 @@ A package UUID has one association. An application can link several
 approved versions. Existing slug links remain usable and can be confirmed in
 the console. [Application identity](APP_IDENTITY.md)
 
-## Prepare a candidate for browser approval
+## Enable browser approval
 
-The Mac operator can set `VIBEHUB_RUNTIME_GUI_APPROVAL=true` in the ignored
-`.env` and restart the web and agent processes, using the loopback-only
-local catalog. The agent reads candidates exclusively from its private
-runtime directory. Prepare each candidate in the terminal after reviewing
-and making both images available on the local engine.
+Set `VIBEHUB_RUNTIME_GUI_APPROVAL=true` in the ignored `.env` on the Mac and
+restart VibeHub and the runtime agent. Sign in to the loopback-only catalog
+at `127.0.0.1` as the configured operator with the Admin role. The agent
+reads candidates from its private runtime directory. The terminal still
+handles local files and image references.
+
+## Prepare a local image for browser approval
+
+Make the reviewed app and Python relay images available in Docker. Prepare
+the candidate from the terminal.
 
 ```sh
 cd backend
@@ -41,21 +46,43 @@ preparation and approval.
 
 ## Stage and approve a creator build
 
-Refresh the listing's build in Studio and download the ZIP for the local
-Docker engine's architecture. Use the original ZIP from the successful
-GitHub Actions run shown in Studio. From `backend/` in the loopback-only
-local catalog environment, run the following with the listing's Studio slug.
+1. Open the listing's **Package review** in Studio and choose **Refresh
+   build**. Download the original ZIP for the local Docker architecture
+   from the successful GitHub Actions run.
+2. Expand **Prepare for browser review** and copy the command. Use the
+   listing's slug, the downloaded ZIP and a reviewed relay image already
+   available on the local engine. Run it from VibeHub's `backend/` directory.
+
+   ```sh
+   ../.venv/bin/python -m runtime_agent stage-package my-notebook \
+     "/path/to/vibehub-arm64.zip" --relay-base your-reviewed-python-base:local
+   ```
+
+3. Open **Admin Console → Packages → Review prepared build**. Confirm the
+   listing, repository, pinned commit, artifact digest, manifest, runtime
+   permissions and both immutable image IDs. Select **Approve for this
+   listing**. Approval links the package UUID to that listing. When you can
+   install it, choose **Install privately**.
+
+Staging compares the original ZIP with the recorded artifact digest. It
+checks the image source, commit, manifest digest and architecture, then
+loads the single untagged image and checks local image metadata. The
+candidate pins the relay ID at preparation. Approving rechecks both images
+and the current staged build. Installing is a separate action with its own
+readiness check.
+
+If the tracked commit or preparation changes, refresh Packages and review the
+current candidate. If an approval was interrupted, retry it from the same
+candidate while its build remains current. Older approvals and installations
+keep their original images and volumes.
+
+### Use the terminal for both steps
+
+Use the same download and stage the ZIP without a relay argument.
 
 ```sh
 ../.venv/bin/python -m runtime_agent stage-package my-notebook /path/to/vibehub-arm64.zip
 ```
-
-Staging compares the ZIP with the digest GitHub reports for that run and
-checks the image's source, commit, manifest digest, and architecture. It
-loads the single untagged image and inspects its local runtime configuration.
-The operator can review the result under **Package review** in Studio without
-starting a container. Use **Refresh build** to update the open Studio page
-after the terminal action.
 
 Review the creator's workflow and source, the pinned manifest, and the local
 image. Approve the exact local ID shown by staging and use a reviewed local
@@ -67,9 +94,7 @@ Python relay base.
   --relay-base your-reviewed-python-base:local --approve
 ```
 
-The new staged artifact needs its own approval. Earlier approved versions
-retain their durable associations and existing installations keep their
-exact images and volumes. Readiness is checked during installation.
+This command records the package approval and listing association.
 
 ## Validate and register a standalone image
 
@@ -131,8 +156,3 @@ are optional for private local testing. Obtain explicit usage rights from
 the creator before future public distribution or commercial hosting.
 Keep the image and application source with their creator.
 [Manifest specification](VIBEHUB_APP_SPEC.md)
-
-Building, loading, and preparing trusted local images still require the Mac
-operator. The existing GitHub ZIP handoff uses terminal staging and approval.
-A later trusted distribution workflow could replace the ZIP handoff and
-manual image loading with reviewed registry retrieval.

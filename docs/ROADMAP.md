@@ -56,8 +56,10 @@ creator repository such as Expense Splitter is the next adoption test.
 
 ## v0.4a.5 · Simplified package preparation and GUI approval
 
-Guide the Mac operator through local package preparation and review with
-fewer terminal steps. Keep exact-image approval explicit.
+Prepare a creator ZIP and its reviewed local relay image with one terminal
+command. The configured Admin operator reviews the pinned build and exact
+images in Packages, then approves and associates the package with its
+listing in one action. [Package approval](PACKAGE_APPROVAL.md)
 
 ## v0.4b · Authenticated application gateway
 

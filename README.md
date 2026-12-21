@@ -77,9 +77,10 @@ agent, an approved image, and the configured operator at
 public detail page, **Install privately** in Studio, or **Available
 packages** through My Apps. The installer waits for the app's health check
 and offers **Open** and **Go to My Apps** when it is ready.
-Use **Admin Console → Packages** to inspect and associate an approved package.
-The Mac operator can also enable browser approval for packages prepared
-through the local terminal. [Distribution](docs/APP_DISTRIBUTION.md) ·
+Use **Admin Console → Packages** to inspect and associate standalone approvals.
+With browser approval enabled, the configured Admin operator can stage a
+creator ZIP with its relay image in one terminal command and approve it for
+the tracked listing in Packages. [Distribution](docs/APP_DISTRIBUTION.md) ·
 [Package approval](docs/PACKAGE_APPROVAL.md) · [My Apps](docs/MY_APPS.md)
 
 An existing **HipInventory** should remain in the operator's My Apps.

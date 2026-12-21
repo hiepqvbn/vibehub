@@ -31,14 +31,16 @@ commands, mounts, environment overrides, or container settings.
 For tracked creator builds, the web backend reads public GitHub workflow and
 artifact metadata at the saved commit. The operator downloads the ZIP and
 stages it from the Mac terminal. The terminal checks the ZIP digest and image
-metadata, then a separate terminal command registers the exact local image
-approval. The reviewed creator controls the source and workflow. The ZIP and
-image checks tie the local review to that workflow run. Studio exposes the
-review to the owner and the Admin Console exposes it for catalog-shared
-listings. Install requests check the listing scope and resolve the selected
-package by its durable application association or the legacy approved slug.
-The catalog stores package UUID references and the agent retains executable
-package authority.
+metadata. Adding a reviewed relay image creates a browser candidate pinned to
+the listing, commit and artifact. On approval, the web API checks the current
+candidate and listing scope before and after the agent's image review. It
+commits the approval reference and listing association together. If the link
+is interrupted, the recorded image approval stays unavailable for installs
+until the same current candidate is confirmed and linked. The Admin Console
+queues candidates for owned or catalog-shared listings. Terminal approval is
+also available. Install requests resolve the selected package by its durable
+application association or the legacy approved slug. The catalog stores
+package UUID references and the agent retains executable package authority.
 
 The agent checks its records, generated names, image IDs, and Docker labels
 before acting. It uses dedicated local named volumes and exact container

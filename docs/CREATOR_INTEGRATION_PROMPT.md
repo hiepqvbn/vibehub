@@ -63,13 +63,12 @@ Managed hosting has its own review and can be added later. [Studio](STUDIO.md)
    revision. You can save an inspection alone with **Update existing application**.
    Use **Refresh build** under **Package review** to update the results as
    the run completes. Existing approvals and copies keep their own versions.
-4. Give the Mac operator the listing and ZIP for the local engine. Sign in
-   to GitHub to download the ZIP from **Package review**. Under
-   **Mac terminal commands**, use `stage-package` to inspect the handed-off
-   artifact and `approve-staged-package` to approve the exact local image.
-   The terminal verifies the artifact matches the tracked commit and
-   manifest. The operator should review the app and the image before
-   approval. [Package approval](PACKAGE_APPROVAL.md#stage-and-approve-a-creator-build)
+4. Give the Mac operator the listing and original ZIP for the local engine.
+   The configured Admin operator can select **Prepare for browser review**
+   to copy the staging command, then open **Review prepared build** in Admin
+   Console. The terminal verifies the artifact against the tracked commit
+   and manifest. The operator reviews the app, image and relay, and explicitly
+   approves them for the listing. [Package approval](PACKAGE_APPROVAL.md#stage-and-approve-a-creator-build)
 5. On the loopback catalog, use **Install privately** as the eligible
    operator. Give the copy a name, check readiness, then choose **Open**.
    Add a second disposable copy, write and read sample data, and verify

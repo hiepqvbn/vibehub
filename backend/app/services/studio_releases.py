@@ -3,18 +3,19 @@ from sqlalchemy.orm import Session
 from app import repositories as repo
 from app.core.errors import Problem
 from app.models import Application, StudioRelease
-from app.package_schemas import BuildProgress, ReleaseView, SourcePin, SourcePreview, StagedImage
+from app.package_schemas import BuildProgress, ReleaseView, SourcePin, SourcePreview, StagedImage, StagedImageRecord
 from app.services import github, studio_imports
 from runtime_agent.manifest import parse_manifest
 
 
 def release_view(release: StudioRelease) -> ReleaseView:
+    stage = StagedImageRecord.model_validate(release.staged_image) if release.staged_image else None
     return ReleaseView(
         source=SourcePreview(repository_url=release.repository_url, commit=release.commit, profile=release.profile,
                              manifest_digest=release.manifest_digest),
         manifest=parse_manifest(release.manifest_document), build=BuildProgress.model_validate(release.build),
-        stage=StagedImage.model_validate(release.staged_image) if release.staged_image else None,
-        status=release.status,
+        stage=StagedImage.model_validate(stage.model_dump()) if stage else None, status=release.status,
+        browser_review_prepared=bool(stage and stage.candidate_id and release.status == "awaiting_approval"),
     )
 
 
